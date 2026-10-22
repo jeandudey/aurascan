@@ -426,6 +426,8 @@ impl Model {
                 (u32::MAX, _) => Device::rocm(DeviceIndex::Default),
                 (type_id, index_id) => Device::rocm(index_id as u32),
             },
+            #[allow(unreachable_patterns)]
+            _ => Device::flex(),
         };
 
         Self::load_model_internal(settings, device)

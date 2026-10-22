@@ -52,6 +52,29 @@ pub static IR_CAPS: LazyLock<gst::Caps> = LazyLock::new(|| {
         .collect()
 });
 
+/// Path of an ONNX model: `$AURASCAN_MODELS_DIR`, then `../share/aurascan/models` relative to the
+/// executable, then `models` in the current directory.
+pub fn model_path(name: &str) -> String {
+    let dirs = std::env::var_os("AURASCAN_MODELS_DIR")
+        .map(std::path::PathBuf::from)
+        .into_iter()
+        .chain(std::env::current_exe().ok().and_then(|exe| {
+            Some(exe.parent()?.parent()?.join("share/aurascan/models"))
+        }))
+        .chain([std::path::PathBuf::from("models")]);
+
+    let mut fallback = None;
+    for dir in dirs {
+        let path = dir.join(name);
+        if path.exists() {
+            return path.to_string_lossy().into_owned();
+        }
+        fallback.get_or_insert(path);
+    }
+
+    fallback.unwrap().to_string_lossy().into_owned()
+}
+
 static IS_INIT: Once = Once::new();
 
 pub fn init() {

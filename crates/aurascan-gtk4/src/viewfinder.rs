@@ -542,8 +542,17 @@ impl Viewfinder {
             .property("caps", &caps)
             .build()?;
 
-        let scrfdinference = gst::ElementFactory::make("burn-scrfdinference")
-            .property("backend-type", self.backend())
+        if self.backend() != gstaurascan::BackendType::Flex {
+            log::warn!(
+                "Backend {:?} is not available with ONNX Runtime, using the CPU",
+                self.backend()
+            );
+        }
+
+        let scrfdinference = gst::ElementFactory::make("onnxinference")
+            .property_from_str("execution-provider", "cpu")
+            .property_from_str("optimization-level", "enable-all")
+            .property("model-file", crate::model_path("scrfd_500m.onnx"))
             .build()?;
 
         let scrfdtensordec = gst::ElementFactory::make("scrfdtensordec").build()?;
@@ -554,10 +563,21 @@ impl Viewfinder {
 
         let videocropscale = gst::ElementFactory::make("videocropscale").build()?;
 
-        let sixdrepnet360inference = gst::ElementFactory::make("burn-sixdrepnet360inference")
-            .property("backend-type", self.backend())
-            .build()
-            .unwrap();
+        let crop_caps = gst_video::VideoCapsBuilder::new()
+            .format(gst_video::VideoFormat::Rgb)
+            .width(224)
+            .height(224)
+            .build();
+
+        let cropcapsfilter = gst::ElementFactory::make("capsfilter")
+            .property("caps", &crop_caps)
+            .build()?;
+
+        let sixdrepnet360inference = gst::ElementFactory::make("onnxinference")
+            .property_from_str("execution-provider", "cpu")
+            .property_from_str("optimization-level", "enable-all")
+            .property("model-file", crate::model_path("sixdrepnet360.onnx"))
+            .build()?;
 
         let sixdrepnet360tensordec = gst::ElementFactory::make("sixdrepnet360tensordec").build()?;
 
@@ -601,6 +621,7 @@ impl Viewfinder {
             &bytetracker,
             &faceselector,
             &videocropscale,
+            &cropcapsfilter,
             &sixdrepnet360inference,
             &sixdrepnet360tensordec,
             &cvsolvepnp,
@@ -616,6 +637,7 @@ impl Viewfinder {
             &bytetracker,
             &faceselector,
             &videocropscale,
+            &cropcapsfilter,
             &sixdrepnet360inference,
             &sixdrepnet360tensordec,
             &cvsolvepnp,

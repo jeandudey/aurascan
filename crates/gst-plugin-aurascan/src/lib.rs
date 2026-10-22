@@ -3,9 +3,11 @@ use gst::glib;
 pub mod bytetracker;
 pub mod cvsolvepnp;
 pub mod faceselector;
+#[cfg(feature = "burn")]
 pub mod headposeinferencebin;
 pub mod scrfd;
 pub mod scrfdtensordec;
+#[cfg(feature = "burn")]
 pub mod sixdrepnet360;
 pub mod sixdrepnet360tensordec;
 pub mod videocropscale;
@@ -16,9 +18,7 @@ pub mod videocropscale;
 pub enum BackendType {
     #[default]
     Flex = 0,
-    #[cfg(feature = "vulkan")]
     Vulkan = 1,
-    #[cfg(feature = "rocm")]
     Rocm = 2,
 }
 
@@ -48,10 +48,12 @@ fn plugin_init(plugin: &gst::Plugin) -> Result<(), glib::BoolError> {
     faceselector::register(plugin)?;
     scrfd::register(plugin)?;
     scrfdtensordec::register(plugin)?;
+    #[cfg(feature = "burn")]
     sixdrepnet360::register(plugin)?;
     sixdrepnet360tensordec::register(plugin)?;
     videocropscale::register(plugin)?;
 
+    #[cfg(feature = "burn")]
     headposeinferencebin::register(plugin)?;
 
     Ok(())

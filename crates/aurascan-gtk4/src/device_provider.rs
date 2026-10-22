@@ -11,7 +11,9 @@ use gtk::{gio, glib};
 
 use thiserror::Error;
 
-const PROVIDER_NAME: &str = "pipewiredeviceprovider";
+/// Device providers in order of preference; PipeWire is not packaged for conda.
+const PROVIDER_NAMES: [&str; 2] = ["pipewiredeviceprovider", "v4l2deviceprovider"];
+const PROVIDER_NAME: &str = PROVIDER_NAMES[0];
 
 static STARTED: Once = Once::new();
 
@@ -59,10 +61,13 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
 
-            if let Some(provider) = gst::DeviceProviderFactory::by_name(PROVIDER_NAME) {
+            if let Some(provider) = PROVIDER_NAMES
+                .iter()
+                .find_map(|name| gst::DeviceProviderFactory::by_name(name))
+            {
                 self.inner.set(provider).unwrap();
             } else {
-                log::error!("Could not create DeviceProviderFactory with name {PROVIDER_NAME}");
+                log::error!("Could not create any DeviceProviderFactory of {PROVIDER_NAMES:?}");
             }
         }
 
@@ -72,7 +77,9 @@ mod imp {
                     provider.stop();
                 }
 
-                provider.set_property("fd", -1);
+                if provider.find_property("fd").is_some() {
+                    provider.set_property("fd", -1);
+                }
             }
         }
 

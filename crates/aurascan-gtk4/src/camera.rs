@@ -50,7 +50,10 @@ impl Camera {
         client_name: &str,
     ) -> Result<gst::Element, glib::BoolError> {
         let element = self.device().create_element(None)?;
-        element.set_property("client-name", client_name);
+        // Only the pipewiresrc has it, the v4l2src used without PipeWire doesn't
+        if element.find_property("client-name").is_some() {
+            element.set_property("client-name", client_name);
+        }
         Ok(element)
     }
 

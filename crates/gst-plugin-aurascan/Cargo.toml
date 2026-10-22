@@ -12,16 +12,19 @@ path = "src/lib.rs"
 
 [features]
 default = []
-vulkan = ["burn/vulkan"]
-rocm = ["burn/rocm"]
-scrfd-embedded = ["scrfd-burn/embedded"]
-sixdrepnet360-pretrained = ["sixdrepnet360-burn/pretrained"]
+# The burn based inference elements (burn-scrfdinference, burn-sixdrepnet360inference).
+# scrfd-burn needs the ONNX files in crates/scrfd-burn/model at build time.
+burn = ["dep:burn", "dep:scrfd-burn", "dep:sixdrepnet360-burn"]
+vulkan = ["burn", "burn/vulkan"]
+rocm = ["burn", "burn/rocm"]
+scrfd-embedded = ["burn", "scrfd-burn/embedded"]
+sixdrepnet360-pretrained = ["burn", "sixdrepnet360-burn/pretrained"]
 v1_30 = ["gst-analytics/v1_30"]
 
 [dependencies]
 aurascan-faceselector.workspace = true
 aurascan-smoothedcrop.workspace = true
-burn = { workspace = true, features = ["autotune", "flex", "fusion"] }
+burn = { workspace = true, features = ["autotune", "flex", "fusion"], optional = true }
 byte-slice-cast.workspace = true
 edgefirst-tracker.workspace = true
 eyre.workspace = true
@@ -30,8 +33,8 @@ gst-analytics.workspace = true
 gst-base.workspace = true
 gst-video.workspace = true
 opencv.workspace = true
-scrfd-burn.workspace = true
-sixdrepnet360-burn.workspace = true
+scrfd-burn = { workspace = true, optional = true }
+sixdrepnet360-burn = { workspace = true, optional = true }
 
 [build-dependencies]
 gst-plugin-version-helper.workspace = true

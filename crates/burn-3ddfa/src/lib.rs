@@ -8,6 +8,7 @@ use burn::data::dataset::{Dataset, DatasetError, InMemDataset};
 use burn::data::network::downloader::download_file_as_bytes;
 
 use image::{DynamicImage, ImageError};
+use matio::{Value, Var};
 use thiserror::Error;
 use tracing::{Level, event, span};
 use walkdir::WalkDir;

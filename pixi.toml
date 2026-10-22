@@ -13,31 +13,6 @@ preview = ["pixi-build"]
 hip_compiler = ["hip-rocm-clang"]
 hip_compiler_version = ["7.2"]
 
-[tasks.update-girs]
-description = "Copy GstHip-1.0.gir (not in the gir-files submodules) from the pixi prefix into girs/ and apply girs/fix.sh"
-cmd = [
-    "mkdir", "-p", "girs", "&&",
-    "cp", "$CONDA_PREFIX/share/gir-1.0/GstHip-1.0.gir", "girs/", "&&",
-    "pixi", "exec", "-s", "xmlstarlet", "bash", "-c",
-    "xmlstarlet() { xml \"$@\"; }; export -f xmlstarlet; cd girs && ./fix.sh",
-]
-
-[tasks.generate-gstreamer-hip-sys]
-description = "Regenerate crates/gstreamer-hip-sys from girs/"
-depends-on = ["update-girs"]
-cwd = "crates/gstreamer-hip-sys"
-cmd = ["gir", "-c", "Gir.toml", "-o", "."]
-
-[tasks.generate-gstreamer-hip]
-description = "Regenerate crates/gstreamer-hip from girs/"
-depends-on = ["update-girs"]
-cwd = "crates/gstreamer-hip"
-cmd = ["gir", "-c", "Gir.toml", "-o", "."]
-
-[tasks.generate-gir-bindings]
-description = "Regenerate all GIR based bindings"
-depends-on = ["generate-gstreamer-hip-sys", "generate-gstreamer-hip"]
-
 [tasks.build]
 cmd = "cargo build --release"
 
@@ -70,28 +45,19 @@ cmd = ["modelinfo-generator", "models/sixdrepnet360.onnx"]
 [tasks.models]
 depends-on = ["modelinfo-scrfd", "modelinfo-sixdrepnet360"]
 
-[tasks.appimage]
-depends-on = ["build"]
-cmd = [
-    "linuxdeploy",
-    "--appdir", "target/release/AppDir",
-    "--executable", "target/release/aurascan",
-    "--desktop-file", "data/tech.jeandudey.Aurascan.desktop",
-    "--icon-file", "data/tech.jeandudey.Aurascan.svg",
-    "--plugin", "gtk",
-    "--output", "appimage",
-]
+[tasks.appimage-package]
+description = "Build an AppImage from the aurascan conda package and the local packages it needs (see packaging/appimage-package.sh)"
+cmd = "packaging/appimage-package.sh"
 
 [dependencies]
 expat = ">=2.8.5,<3"
 gtk4 = ">=4.24.1,<5"
-gir = { path = "packages/gir" }
 glib = ">=2.90.0,<3"
-gstreamer = ">=1.28.7,<2"
-gst-plugins-base = ">=1.28.7,<2"
+gstreamer = { path = "packages/gstreamer" }
+gst-plugins-base = { path = "packages/gst-plugins-base" }
 gst-plugins-bad = { path = "packages/gst-plugins-bad" }
-gst-plugins-good = ">=1.28.7,<2"
-gst-plugins-ugly = ">=1.28.7,<2"
+gst-plugins-good = { path = "packages/gst-plugins-good" }
+gst-plugins-ugly = { path = "packages/gst-plugins-ugly" }
 harfbuzz = ">=14.6.0,<15"
 hip-devel = ">=7.2.4,<8"
 # ############################################################################
@@ -116,13 +82,15 @@ hip-runtime-amd = { path = "packages/hip-runtime-amd" }
 hipcc = ">=7.2.4,<8"
 libadwaita = ">=1.10.0,<2"
 libmatio = ">=1.5.6,<2"
+micromamba = ">=2.9.0,<3"
 linuxdeploy = { path = "packages/linuxdeploy" }
 linuxdeploy-plugin-appimage = { path = "packages/linuxdeploy-plugin-appimage" }
 linuxdeploy-plugin-gtk = { path = "packages/linuxdeploy-plugin-gtk" }
 modelinfo-helper = { path = "packages/modelinfo-helper" }
 opencv = ">=5.0.0,<6"
 python = ">=3.14.7,<3.15"
-rocjpeg = { path = "packages/rocjpeg" }
+librocjpeg-devel = { path = "packages/rocjpeg" }
+pipewire = { path = "packages/pipewire" }
 pkg-config = ">=0.29.2,<0.30"
 libglib = ">=2.90.0,<3"
 reuse = ">=6.2.0,<7"
@@ -140,3 +108,9 @@ sixdrepnet360 = { git = "https://github.com/jeandudey/pytorch-sixdrepnet360/", b
 
 [activation.env]
 LD_LIBRARY_PATH = "$CONDA_PREFIX/lib"
+# conda-forge's hdf5 (1.14.6) ships no hdf5.pc, which matio.pc requires, so pkg-config can't resolve
+# matio. Tell system-deps (matio-sys) where it is instead.
+SYSTEM_DEPS_MATIO_NO_PKG_CONFIG = "1"
+SYSTEM_DEPS_MATIO_LIB = "matio"
+SYSTEM_DEPS_MATIO_SEARCH_NATIVE = "$CONDA_PREFIX/lib"
+SYSTEM_DEPS_MATIO_INCLUDE = "$CONDA_PREFIX/include"

@@ -1,24 +1,24 @@
+diff --git a/ext/onnx/gstonnxinference.c b/ext/onnx/gstonnxinference.c
+index 3eab73b60e..c0c3a0b52d 100644
 --- a/ext/onnx/gstonnxinference.c
 +++ b/ext/onnx/gstonnxinference.c
-@@ -92,6 +92,7 @@
+@@ -187,6 +187,7 @@ struct _GstOnnxInference
    gchar *model_file;
    GstOnnxOptimizationLevel optimization_level;
    GstOnnxExecutionProvider execution_provider;
 +  gint intra_op_threads;
-   GstVideoInfo video_info;
-   GstCaps *input_tensors_caps;
-   GstCaps *output_tensors_caps;
-@@ -138,7 +139,8 @@
+   gchar *device;
+   gchar *model_cache_dir;
+   gchar *vitisai_config_file;
+@@ -268,6 +269,7 @@ enum
+   PROP_MODEL_FILE,
    PROP_OPTIMIZATION_LEVEL,
    PROP_EXECUTION_PROVIDER,
-   PROP_INPUT_OFFSET,
--  PROP_INPUT_SCALE
-+  PROP_INPUT_SCALE,
-+  PROP_INTRA_OP_THREADS
- };
- 
- #define GST_ONNX_INFERENCE_DEFAULT_EXECUTION_PROVIDER    GST_ONNX_EXECUTION_PROVIDER_CPU
-@@ -293,6 +295,13 @@
++  PROP_INTRA_OP_THREADS,
+   PROP_DEVICE,
+   PROP_MODEL_CACHE_DIR,
+   PROP_VITISAI_CONFIG_FILE
+@@ -494,6 +496,13 @@ gst_onnx_inference_class_init (GstOnnxInferenceClass * klass)
            GST_ONNX_OPTIMIZATION_LEVEL_ENABLE_EXTENDED, (GParamFlags)
            (G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS)));
  
@@ -32,7 +32,7 @@
    /**
     * GstOnnxInference:execution-provider
     *
-@@ -394,6 +403,9 @@
+@@ -710,6 +719,9 @@ gst_onnx_inference_set_property (GObject * object, guint prop_id,
        self->optimization_level =
            (GstOnnxOptimizationLevel) g_value_get_enum (value);
        break;
@@ -42,7 +42,7 @@
      case PROP_EXECUTION_PROVIDER:
        self->execution_provider =
            (GstOnnxExecutionProvider) g_value_get_enum (value);
-@@ -417,6 +429,9 @@
+@@ -745,6 +757,9 @@ gst_onnx_inference_get_property (GObject * object, guint prop_id,
      case PROP_OPTIMIZATION_LEVEL:
        g_value_set_enum (value, self->optimization_level);
        break;
@@ -52,7 +52,7 @@
      case PROP_EXECUTION_PROVIDER:
        g_value_set_enum (value, self->execution_provider);
        break;
-@@ -813,6 +828,17 @@
+@@ -1956,6 +1971,17 @@ gst_onnx_inference_start (GstBaseTransform * trans)
        break;
    }
  

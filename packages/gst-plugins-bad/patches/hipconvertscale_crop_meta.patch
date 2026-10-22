@@ -1,8 +1,8 @@
-diff --git a/sys/hip/gsthipconverter.cpp b/sys/hip/gsthipconverter.cpp
-index b7fd5c2d10..8a41d4b9c0 100644
---- a/sys/hip/gsthipconverter.cpp
-+++ b/sys/hip/gsthipconverter.cpp
-@@ -603,6 +603,10 @@ struct ConstBuffer
+diff --git a/gst-libs/gst/hip/gsthipconverter.cpp b/gst-libs/gst/hip/gsthipconverter.cpp
+index 47a2d18f8f..2b1d3b0bbb 100644
+--- a/gst-libs/gst/hip/gsthipconverter.cpp
++++ b/gst-libs/gst/hip/gsthipconverter.cpp
+@@ -608,6 +608,10 @@ struct ConstBuffer
    float alpha;
    int do_blend;
    int do_convert;
@@ -13,7 +13,7 @@ index b7fd5c2d10..8a41d4b9c0 100644
  };
  
  #define COLOR_SPACE_IDENTITY "color_space_identity"
-@@ -698,6 +702,10 @@ struct TextureBuffer
+@@ -714,6 +718,10 @@ struct TextureBuffer
  enum
  {
    PROP_0,
@@ -24,7 +24,7 @@ index b7fd5c2d10..8a41d4b9c0 100644
    PROP_DEST_X,
    PROP_DEST_Y,
    PROP_DEST_WIDTH,
-@@ -749,6 +757,10 @@ struct _GstHipConverterPrivate
+@@ -773,6 +781,10 @@ struct _GstHipConverterPrivate
    gboolean update_const_buf = TRUE;
  
    /* properties */
@@ -35,7 +35,7 @@ index b7fd5c2d10..8a41d4b9c0 100644
    gint dest_x = 0;
    gint dest_y = 0;
    gint dest_width = 0;
-@@ -781,6 +793,20 @@ gst_hip_converter_class_init (GstHipConverterClass * klass)
+@@ -805,6 +817,20 @@ gst_hip_converter_class_init (GstHipConverterClass * klass)
    object_class->set_property = gst_hip_converter_set_property;
    object_class->get_property = gst_hip_converter_get_property;
  
@@ -56,7 +56,7 @@ index b7fd5c2d10..8a41d4b9c0 100644
    g_object_class_install_property (object_class, PROP_DEST_X,
        g_param_spec_int ("dest-x", "Dest-X",
            "x poisition in the destination frame", G_MININT, G_MAXINT, 0,
-@@ -883,6 +909,18 @@ gst_hip_converter_set_property (GObject * object, guint prop_id,
+@@ -901,6 +927,18 @@ gst_hip_converter_set_property (GObject * object, guint prop_id,
  
    std::lock_guard < std::mutex > lk (priv->lock);
    switch (prop_id) {
@@ -75,7 +75,7 @@ index b7fd5c2d10..8a41d4b9c0 100644
      case PROP_DEST_X:
      {
        auto dest_x = g_value_get_int (value);
-@@ -981,6 +1019,18 @@ gst_hip_converter_get_property (GObject * object, guint prop_id,
+@@ -999,6 +1037,18 @@ gst_hip_converter_get_property (GObject * object, guint prop_id,
  
    std::lock_guard < std::mutex > lk (priv->lock);
    switch (prop_id) {
@@ -94,7 +94,7 @@ index b7fd5c2d10..8a41d4b9c0 100644
      case PROP_DEST_X:
        g_value_set_int (value, priv->dest_x);
        break;
-@@ -1337,6 +1387,10 @@ gst_hip_converter_setup (GstHipConverter * self)
+@@ -1493,6 +1543,10 @@ gst_hip_converter_setup (GstHipConverter * self)
    priv->const_buf->video_direction = 0;
    priv->const_buf->alpha = 1;
    priv->const_buf->do_blend = 0;
@@ -105,7 +105,7 @@ index b7fd5c2d10..8a41d4b9c0 100644
  
    if (!gst_hip_device_set_current (self->device)) {
      GST_ERROR_OBJECT (self, "Couldn't set device");
-@@ -1868,6 +1922,25 @@ gst_hip_converter_convert_frame (GstHipConverter * converter,
+@@ -2075,6 +2129,25 @@ gst_hip_converter_convert_frame (GstHipConverter * converter,
      }
    }
  
@@ -131,11 +131,55 @@ index b7fd5c2d10..8a41d4b9c0 100644
    width = GST_VIDEO_FRAME_WIDTH (&out_frame);
    height = GST_VIDEO_FRAME_HEIGHT (&out_frame);
  
+diff --git a/gst-libs/gst/hip/kernel/converter.cu b/gst-libs/gst/hip/kernel/converter.cu
+index c1d64e8008..ef5e309d5d 100644
+--- a/gst-libs/gst/hip/kernel/converter.cu
++++ b/gst-libs/gst/hip/kernel/converter.cu
+@@ -56,6 +56,10 @@ struct ConstBuffer
+   float alpha;
+   int do_blend;
+   int do_convert;
++  float src_x;
++  float src_y;
++  float src_w;
++  float src_h;
+ };
+ 
+ __device__ inline float
+@@ -1847,6 +1851,8 @@ GstHipConverterMain (TextureObject_t tex0, TextureObject_t tex1,
+     if (y < 0.0f || y > 1.0f)
+       return;
+     float2 rotated = do_rotate (x, y, const_buf.video_direction);
++    rotated.x = const_buf.src_x + rotated.x * const_buf.src_w;
++    rotated.y = const_buf.src_y + rotated.y * const_buf.src_h;
+     float4 s = g_sampler.Execute (tex0, tex1, tex2, tex3, rotated.x, rotated.y);
+     float3 rgb = make_float3 (s.x, s.y, s.z);
+     float3 yuv;
+@@ -1898,6 +1904,10 @@ static const char ConverterMain_str[] =
+ "  float alpha;\n"
+ "  int do_blend;\n"
+ "  int do_convert;\n"
++"  float src_x;\n"
++"  float src_y;\n"
++"  float src_w;\n"
++"  float src_h;\n"
+ "};\n"
+ "\n"
+ "__device__ inline float\n"
+@@ -3689,6 +3699,8 @@ static const char ConverterMain_str[] =
+ "    if (y < 0.0f || y > 1.0f)\n"
+ "      return;\n"
+ "    float2 rotated = do_rotate (x, y, const_buf.video_direction);\n"
++"    rotated.x = const_buf.src_x + rotated.x * const_buf.src_w;\n"
++"    rotated.y = const_buf.src_y + rotated.y * const_buf.src_h;\n"
+ "    float4 s = g_sampler.Execute (tex0, tex1, tex2, tex3, rotated.x, rotated.y);\n"
+ "    float3 rgb = make_float3 (s.x, s.y, s.z);\n"
+ "    float3 yuv;\n"
 diff --git a/sys/hip/gsthipconvertscale.cpp b/sys/hip/gsthipconvertscale.cpp
-index 1bdf661e15..86387d56b9 100644
+index b4eef10bb8..1ef22e813f 100644
 --- a/sys/hip/gsthipconvertscale.cpp
 +++ b/sys/hip/gsthipconvertscale.cpp
-@@ -61,6 +61,7 @@ struct _GstHipBaseConvertPrivate
+@@ -76,6 +76,7 @@ struct _GstHipBaseConvertPrivate
  
    gint borders_h = 0;
    gint borders_w = 0;
@@ -143,8 +187,8 @@ index 1bdf661e15..86387d56b9 100644
    gboolean add_borders = DEFAULT_ADD_BORDERS;
  
    /* orientation */
-@@ -90,6 +91,8 @@ static gboolean gst_hip_base_convert_filter_meta (GstBaseTransform * trans,
-     GstQuery * query, GType api, const GstStructure * params);
+@@ -107,6 +108,8 @@ static gboolean gst_hip_base_convert_transform_meta (GstBaseTransform * trans,
+     GstBuffer * outbuf, GstMeta * meta, GstBuffer * inbuf);
  static GstFlowReturn gst_hip_base_convert_transform (GstBaseTransform * trans,
      GstBuffer * inbuf, GstBuffer * outbuf);
 +static GstFlowReturn gst_hip_base_convert_generate_output (GstBaseTransform *
@@ -152,16 +196,16 @@ index 1bdf661e15..86387d56b9 100644
  static gboolean gst_hip_base_convert_set_info (GstHipBaseFilter * filter,
      GstCaps * incaps, GstVideoInfo * in_info, GstCaps * outcaps,
      GstVideoInfo * out_info);
-@@ -126,6 +129,8 @@ gst_hip_base_convert_class_init (GstHipBaseConvertClass * klass)
-   trans_class->filter_meta =
-       GST_DEBUG_FUNCPTR (gst_hip_base_convert_filter_meta);
+@@ -145,6 +148,8 @@ gst_hip_base_convert_class_init (GstHipBaseConvertClass * klass)
+   trans_class->transform_meta =
+       GST_DEBUG_FUNCPTR (gst_hip_base_convert_transform_meta);
    trans_class->transform = GST_DEBUG_FUNCPTR (gst_hip_base_convert_transform);
 +  trans_class->generate_output =
 +      GST_DEBUG_FUNCPTR (gst_hip_base_convert_generate_output);
  
    filter_class->set_info = GST_DEBUG_FUNCPTR (gst_hip_base_convert_set_info);
  
-@@ -1369,28 +1374,27 @@ gst_hip_base_convert_set_info (GstHipBaseFilter * filter,
+@@ -1380,28 +1385,27 @@ gst_hip_base_convert_set_info (GstHipBaseFilter * filter,
      return FALSE;
    }
  
@@ -209,9 +253,9 @@ index 1bdf661e15..86387d56b9 100644
    GST_DEBUG_OBJECT (self, "%s from=%dx%d (par=%d/%d dar=%d/%d), size %"
        G_GSIZE_FORMAT " -> %s to=%dx%d (par=%d/%d dar=%d/%d borders=%d:%d), "
        "size %" G_GSIZE_FORMAT,
-@@ -1426,6 +1430,18 @@ gst_hip_base_convert_transform (GstBaseTransform * trans,
-   auto self = GST_HIP_BASE_CONVERT (trans);
-   auto priv = self->priv;
+@@ -1499,6 +1503,18 @@ gst_hip_base_convert_transform (GstBaseTransform * trans, GstBuffer * inbuf,
+   if (!gst_hip_fence_data_pool_acquire (priv->fence_data_pool, &fence_data))
+     return GST_FLOW_ERROR;
  
 +  /* Convert only the region selected by the crop meta, if any. A zero size
 +   * selects the whole frame */
@@ -225,10 +269,10 @@ index 1bdf661e15..86387d56b9 100644
 +        "src-height", 0, nullptr);
 +  }
 +
-   if (!gst_hip_converter_convert_frame (priv->conv, inbuf, outbuf)) {
-     GST_ERROR_OBJECT (self, "Failed to convert frame");
-     return GST_FLOW_ERROR;
-@@ -1434,6 +1450,27 @@ gst_hip_base_convert_transform (GstBaseTransform * trans,
+   auto ret = gst_hip_converter_convert_frame (priv->conv, inbuf, outbuf,
+       fence_data, stream);
+   if (!ret) {
+@@ -1525,6 +1541,27 @@ gst_hip_base_convert_transform (GstBaseTransform * trans, GstBuffer * inbuf,
    return GST_FLOW_OK;
  }
  
@@ -256,98 +300,3 @@ index 1bdf661e15..86387d56b9 100644
  static void
  gst_hip_base_convert_set_add_border (GstHipBaseConvert * self,
      gboolean add_border)
-diff --git a/sys/hip/gsthipmemorycopy.cpp b/sys/hip/gsthipmemorycopy.cpp
-index f0ab52877d..06e8df5b6f 100644
---- a/sys/hip/gsthipmemorycopy.cpp
-+++ b/sys/hip/gsthipmemorycopy.cpp
-@@ -164,6 +164,8 @@ static gboolean gst_hip_memory_copy_propose_allocation (GstBaseTransform *
-     trans, GstQuery * decide_query, GstQuery * query);
- static gboolean gst_hip_memory_copy_decide_allocation (GstBaseTransform *
-     trans, GstQuery * query);
-+static gboolean gst_hip_memory_copy_transform_meta (GstBaseTransform * trans,
-+    GstBuffer * outbuf, GstMeta * meta, GstBuffer * inbuf);
- static GstFlowReturn gst_hip_memory_copy_transform (GstBaseTransform * trans,
-     GstBuffer * inbuf, GstBuffer * outbuf);
- 
-@@ -210,6 +212,8 @@ gst_hip_memory_copy_class_init (GstHipMemoryCopyClass * klass)
-   trans_class->query = GST_DEBUG_FUNCPTR (gst_hip_memory_copy_query);
-   trans_class->before_transform =
-       GST_DEBUG_FUNCPTR (gst_hip_memory_copy_before_transform);
-+  trans_class->transform_meta =
-+      GST_DEBUG_FUNCPTR (gst_hip_memory_copy_transform_meta);
-   trans_class->transform = GST_DEBUG_FUNCPTR (gst_hip_memory_copy_transform);
- 
-   gst_type_mark_as_plugin_api (GST_TYPE_HIP_MEMORY_COPY, (GstPluginAPIFlags) 0);
-@@ -1279,6 +1283,28 @@ gst_hip_memory_copy_gl_copy (GstHipMemoryCopy * self, GstBuffer * inbuf,
- }
- #endif
- 
-+/* Copying doesn't change the frame size, so size dependent metas such as the
-+ * crop meta are still valid in the output */
-+static gboolean
-+gst_hip_memory_copy_transform_meta (GstBaseTransform * trans,
-+    GstBuffer * outbuf, GstMeta * meta, GstBuffer * inbuf)
-+{
-+  auto info = meta->info;
-+  const gchar *valid_tags[] = {
-+    GST_META_TAG_VIDEO_STR,
-+    GST_META_TAG_VIDEO_ORIENTATION_STR,
-+    GST_META_TAG_VIDEO_SIZE_STR,
-+    GST_META_TAG_VIDEO_COLORSPACE_STR,
-+    nullptr
-+  };
-+
-+  if (gst_meta_api_type_tags_contain_only (info->api, valid_tags))
-+    return TRUE;
-+
-+  return GST_BASE_TRANSFORM_CLASS (parent_class)->transform_meta (trans, outbuf,
-+      meta, inbuf);
-+}
-+
- static GstFlowReturn
- gst_hip_memory_copy_transform (GstBaseTransform * trans, GstBuffer * inbuf,
-     GstBuffer * outbuf)
-diff --git a/sys/hip/kernel/converter.cu b/sys/hip/kernel/converter.cu
-index 5454773ef0..5fc449c01e 100644
---- a/sys/hip/kernel/converter.cu
-+++ b/sys/hip/kernel/converter.cu
-@@ -55,6 +55,10 @@ struct ConstBuffer
-   float alpha;
-   int do_blend;
-   int do_convert;
-+  float src_x;
-+  float src_y;
-+  float src_w;
-+  float src_h;
- };
- 
- __device__ inline float
-@@ -1458,6 +1462,8 @@ GstHipConverterMain (TextureObject_t tex0, TextureObject_t tex1,
-     if (y < 0.0f || y > 1.0f)
-       return;
-     float2 rotated = do_rotate (x, y, const_buf.video_direction);
-+    rotated.x = const_buf.src_x + rotated.x * const_buf.src_w;
-+    rotated.y = const_buf.src_y + rotated.y * const_buf.src_h;
-     float4 s = g_sampler.Execute (tex0, tex1, tex2, tex3, rotated.x, rotated.y);
-     float3 rgb = make_float3 (s.x, s.y, s.z);
-     float3 yuv;
-@@ -1507,6 +1513,10 @@ static const char ConverterMain_str[] =
- "  float alpha;\n"
- "  int do_blend;\n"
- "  int do_convert;\n"
-+"  float src_x;\n"
-+"  float src_y;\n"
-+"  float src_w;\n"
-+"  float src_h;\n"
- "};\n"
- "\n"
- "__device__ inline float\n"
-@@ -2910,6 +2920,8 @@ static const char ConverterMain_str[] =
- "    if (y < 0.0f || y > 1.0f)\n"
- "      return;\n"
- "    float2 rotated = do_rotate (x, y, const_buf.video_direction);\n"
-+"    rotated.x = const_buf.src_x + rotated.x * const_buf.src_w;\n"
-+"    rotated.y = const_buf.src_y + rotated.y * const_buf.src_h;\n"
- "    float4 s = g_sampler.Execute (tex0, tex1, tex2, tex3, rotated.x, rotated.y);\n"
- "    float3 rgb = make_float3 (s.x, s.y, s.z);\n"
- "    float3 yuv;\n"

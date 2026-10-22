@@ -12,13 +12,21 @@ source:
   path: ../../
 
 build:
-  number: 0
+  number: 6
   script: |
     for v in $(compgen -e | grep CFLAGS); do
       export "$v=${!v//-O2/}"
     done
-    cargo install --locked --no-track --root $PREFIX --path .
+    cargo install --locked --force --no-track --root $PREFIX --path .
     install -Dm644 data/tech.jeandudey.Aurascan.gschema.xml -t $PREFIX/share/glib-2.0/schemas
+    glib-compile-schemas $PREFIX/share/glib-2.0/schemas
+    # The ONNX files are not in the source (gitignored, see `pixi run export`), the .modelinfo are
+    install -Dm644 models/*.modelinfo -t $PREFIX/share/aurascan/models
+    for model in models/*.onnx; do
+      if [ -e "$model" ]; then
+        install -Dm644 "$model" -t $PREFIX/share/aurascan/models
+      fi
+    done
 
 requirements:
   build:
@@ -39,3 +47,12 @@ requirements:
     - opencv
     - openssl
     - zlib
+  run:
+    # For the camera portal, provides the GStreamer pipewire plugin (see packages/pipewire)
+    - if: linux
+      then: pipewire
+    # rocjpegdec, brings librocjpeg and the HIP runtime (see packages/gst-plugin-rocm)
+    - if: linux
+      then: gst-plugin-rocm
+    # No run export from conda-forge, libopencv_core is linked by gst-plugin-aurascan
+    - opencv >=5.0.0,<6

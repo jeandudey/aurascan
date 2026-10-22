@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Jean-Pierre De Jesus DIAZ
+#
+# SPDX-License-Identifier: MIT
+
+[package]
+publish = true
+
+[package.build]
+backend = { name = "pixi-build-rattler-build", version = "0.*" }
+
+[package.host-dependencies]
+gstreamer = { path = "../gstreamer" }
+gst-plugins-base = { path = "../gst-plugins-base" }
+gst-plugins-bad = { path = "../gst-plugins-bad" }
+librocjpeg-devel = { path = "../rocjpeg" }
+
+[package.run-dependencies]
+gst-plugins-bad = { path = "../gst-plugins-bad" }
+librocjpeg = { path = "../rocjpeg" }
+hip-runtime-amd = { path = "../hip-runtime-amd" }

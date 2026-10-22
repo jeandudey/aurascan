@@ -2,5 +2,20 @@
 #
 # SPDX-License-Identifier: MIT
 
+[package]
+publish = true
+
 [package.build]
 backend = { name = "pixi-build-rattler-build", version = "0.*" }
+
+[package.run-dependencies]
+pipewire = { path = "../pipewire" }
+gst-plugins-bad = { path = "../gst-plugins-bad" }
+gst-plugin-rocm = { path = "../gst-plugin-rocm" }
+
+[package.host-dependencies]
+gstreamer = { path = "../gstreamer" }
+gst-plugins-base = { path = "../gst-plugins-base" }
+gst-plugins-good = { path = "../gst-plugins-good" }
+gst-plugins-ugly = { path = "../gst-plugins-ugly" }
+gst-plugins-bad = { path = "../gst-plugins-bad" }

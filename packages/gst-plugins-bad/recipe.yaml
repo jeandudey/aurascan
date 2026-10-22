@@ -15,29 +15,33 @@ schema_version: 1
 
 context:
   name: gst-plugins-bad
-  version: "1.28.8"
+  # Development version of the monorepo at the rev below (meson project version)
+  version: "1.29.2.1"
 
 package:
   name: ${{ name }}
   version: ${{ version }}
 
 source:
-  url: https://gstreamer.freedesktop.org/src/gst-plugins-bad/gst-plugins-bad-${{ version }}.tar.xz
-  sha256: 670d888bde8242579b0d8e91f60cf337aa7be20ca7c315ebfbdd6e5a9218d104
-  patches:
-    # https://gitlab.freedesktop.org/gstreamer/gstreamer/-/issues/3022
-    - patches/disable_d3d11_in_nvcodec.patch
-    # Adds an intra-op-threads property to onnxinference (not upstream)
-    - patches/add_onnxinference_intra_op_threads.patch
-    # Makes hipconvertscale crop to the GstVideoCropMeta of each buffer, like cudaconvertscale (not upstream)
-    - patches/hipconvertscale_crop_meta.patch
+  # GstHip-1.0.gir in gst-gir-files is generated from main, it is newer than any release.
+  git: https://gitlab.freedesktop.org/gstreamer/gstreamer.git
+  rev: abe90a80c0ded6ffa0c221dd006e29f92873e0d6
 
 build:
   # Higher than conda-forge's builds so this is preferred over them.
-  number: 100
+  number: 103
   script:
     content: |
       set -ex
+
+      cd subprojects/gst-plugins-bad
+
+      # https://gitlab.freedesktop.org/gstreamer/gstreamer/-/issues/3022
+      patch -p1 -i $RECIPE_DIR/patches/disable_d3d11_in_nvcodec.patch
+      # Adds an intra-op-threads property to onnxinference (not upstream)
+      patch -p1 -i $RECIPE_DIR/patches/add_onnxinference_intra_op_threads.patch
+      # Makes hipconvertscale crop to the GstVideoCropMeta of each buffer, like cudaconvertscale (not upstream)
+      patch -p1 -i $RECIPE_DIR/patches/hipconvertscale_crop_meta.patch
 
       export PKG_CONFIG_PATH=$PKG_CONFIG_PATH:$PREFIX/lib/pkgconfig:$PREFIX/share/gir-1.0:$BUILD_PREFIX/lib/pkgconfig:$BUILD_PREFIX/share/gir-1.0
 
@@ -69,6 +73,8 @@ build:
         -Dcuda-nvmm=disabled
         -Dnvcodec=enabled
         -Dhip=enabled
+        -Ddecklink=disabled
+        -Ddecklink2=disabled
         -Donnx=enabled
       )
 
@@ -142,5 +148,5 @@ about:
   homepage: https://gstreamer.freedesktop.org/
   repository: https://gitlab.freedesktop.org/gstreamer/gstreamer/-/tree/main/subprojects/gst-plugins-bad
   license: LGPL-2.1-or-later
-  license_file: COPYING
+  license_file: subprojects/gst-plugins-bad/COPYING
   summary: GStreamer Bad Plug-ins with the ONNX plugin enabled

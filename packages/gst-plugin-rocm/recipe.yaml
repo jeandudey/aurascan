@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: 2026 Jean-Pierre De Jesus DIAZ
+#
+# SPDX-License-Identifier: MPL-2.0
+
+schema_version: 1
+
+package:
+  name: gst-plugin-rocm
+  version: "0.1.0"
+
+source:
+  path: ../../
+
+build:
+  number: 0
+  script: |
+    for v in $(compgen -e | grep CFLAGS); do
+      export "$v=${!v//-O2/}"
+    done
+    # rocjpeg-sys looks in CONDA_PREFIX, which is the build prefix here
+    export ROCJPEG_PATH=$PREFIX
+    cargo build --release --locked -p gst-plugin-rocm
+    # cargo builds into target/<triple>/release with the conda toolchain
+    plugin=$(find target -name libgstrocm.so -path '*/release/*' -not -path '*/deps/*' | head -n 1)
+    install -Dm755 "$plugin" -t $PREFIX/lib/gstreamer-1.0
+
+requirements:
+  build:
+    - ${{ compiler('c') }}
+    - ${{ compiler('rust') }}
+    - ${{ stdlib('c') }}
+    - pkg-config
+    # bindgen of rocjpeg-sys
+    - clang
+    - libclang
+  host:
+    - gstreamer
+    - gst-plugins-base
+    - gst-plugins-bad
+    - libglib
+    # gstreamer-hip-1.0.pc requires gstreamer-gl-1.0
+    - libgl-devel
+    - libegl-devel
+    - libdrm
+    - xorg-libx11
+    - xorg-xorgproto
+    - librocjpeg-devel
+    - hip-devel
+  run:
+    # libgsthip, the plugin links to it
+    - gst-plugins-bad
+    # librocjpeg and the HIP runtime (libamdhip64) it loads
+    - librocjpeg
+    - hip-runtime-amd
+
+tests:
+  - package_contents:
+      files:
+        - lib/gstreamer-1.0/libgstrocm.so
+  - script:
+      - gst-inspect-1.0 rocjpegdec
+
+about:
+  homepage: https://github.com/jeandudey/aurascan
+  repository: https://github.com/jeandudey/aurascan
+  license: MPL-2.0
+  license_file: LICENSES/MPL-2.0.txt
+  summary: GStreamer plugin with ROCm elements (rocjpegdec).
+  description: |
+    rocjpegdec decodes JPEG to HIP memory using rocJPEG (the VCN hardware JPEG
+    engine) on AMD GPUs.

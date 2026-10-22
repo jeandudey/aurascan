@@ -7,8 +7,7 @@ use gst::glib;
 use gst::prelude::*;
 use gst::subclass::prelude::*;
 use gst_hip::prelude::*;
-use gst_hip::{HipDevice, HipVideoFrameRef};
-use gst_video::prelude::*;
+use gst_hip::{HipDevice, HipDeviceState, HipVendor};
 use gst_video::subclass::prelude::*;
 use gst_video::video_codec_state::Readable;
 use gst_video::{VideoCapsBuilder, VideoCodecState, VideoFormat};
@@ -55,7 +54,7 @@ struct OutputConfig {
 #[derive(Default)]
 pub struct RocJpegDec {
     settings: Mutex<Settings>,
-    device: Mutex<Option<HipDevice>>,
+    device: HipDeviceState,
     decoder: Mutex<Option<Decoder>>,
     output: Mutex<Option<OutputConfig>>,
     input_state: Mutex<Option<VideoCodecState<'static, Readable>>>,
@@ -103,7 +102,7 @@ fn hip_caps(format: Option<VideoFormat>) -> gst::Caps {
 
 impl RocJpegDec {
     fn device(&self) -> Option<HipDevice> {
-        self.device.lock().unwrap().clone()
+        self.device.device()
     }
 
     fn settings(&self) -> Settings {
@@ -271,14 +270,8 @@ impl ElementImpl for RocJpegDec {
 
     fn set_context(&self, context: &gst::Context) {
         let settings = self.settings();
-        if let Some(device) = gst_hip::hip_handle_set_context(
-            &*self.obj(),
-            context,
-            gst_hip::HipVendor::Amd,
-            settings.device_id,
-        ) {
-            *self.device.lock().unwrap() = Some(device);
-        }
+        self.device
+            .handle_set_context(&*self.obj(), context, HipVendor::Amd, settings.device_id);
         self.parent_set_context(context);
     }
 }
@@ -286,31 +279,24 @@ impl ElementImpl for RocJpegDec {
 impl VideoDecoderImpl for RocJpegDec {
     fn open(&self) -> Result<(), gst::ErrorMessage> {
         let settings = self.settings();
-        let device = gst_hip::hip_ensure_element_data(
-            &*self.obj(),
-            gst_hip::HipVendor::Amd,
-            settings.device_id,
-        );
-        if device.is_none() {
-            return Err(gst::error_msg!(
-                gst::ResourceError::OpenRead,
-                [
-                    "Failed to get a HIP device (device-id={})",
-                    settings.device_id
-                ]
-            ));
-        }
-
-        // Don't hold the lock: looking for a device queries and sets contexts on this element,
-        // which lock it as well.
-        *self.device.lock().unwrap() = device;
+        self.device
+            .ensure_element_data(&*self.obj(), HipVendor::Amd, settings.device_id)
+            .map_err(|_| {
+                gst::error_msg!(
+                    gst::ResourceError::OpenRead,
+                    [
+                        "Failed to get a HIP device (device-id={})",
+                        settings.device_id
+                    ]
+                )
+            })?;
 
         Ok(())
     }
 
     fn close(&self) -> Result<(), gst::ErrorMessage> {
         *self.decoder.lock().unwrap() = None;
-        *self.device.lock().unwrap() = None;
+        self.device.clear();
         Ok(())
     }
 
@@ -337,21 +323,19 @@ impl VideoDecoderImpl for RocJpegDec {
     }
 
     fn sink_query(&self, query: &mut gst::QueryRef) -> bool {
-        if let gst::QueryViewMut::Context(ctxquery) = query.view_mut() {
-            let device = self.device();
-            if gst_hip::hip_handle_context_query(&*self.obj(), ctxquery, device.as_ref()) {
-                return true;
-            }
+        if let gst::QueryViewMut::Context(ctxquery) = query.view_mut()
+            && self.device.handle_context_query(&*self.obj(), ctxquery)
+        {
+            return true;
         }
         self.parent_sink_query(query)
     }
 
     fn src_query(&self, query: &mut gst::QueryRef) -> bool {
-        if let gst::QueryViewMut::Context(ctxquery) = query.view_mut() {
-            let device = self.device();
-            if gst_hip::hip_handle_context_query(&*self.obj(), ctxquery, device.as_ref()) {
-                return true;
-            }
+        if let gst::QueryViewMut::Context(ctxquery) = query.view_mut()
+            && self.device.handle_context_query(&*self.obj(), ctxquery)
+        {
+            return true;
         }
         self.parent_src_query(query)
     }
@@ -539,8 +523,23 @@ impl RocJpegDec {
 
         obj.allocate_output_frame(frame, None)?;
         let buffer = frame.output_buffer_mut().ok_or(gst::FlowError::Error)?;
-        let memory = buffer.peek_memory(0);
-        let Some(hip_memory) = memory.downcast_memory_ref::<gst_hip::HipMemory>() else {
+        if buffer.n_memory() != 1 {
+            gst::element_imp_error!(
+                self,
+                gst::CoreError::Negotiation,
+                ["The output buffer doesn't have a single memory"]
+            );
+            return Err(gst::FlowError::Error.into());
+        }
+        let memory = buffer.peek_memory_mut(0).map_err(|_| {
+            gst::element_imp_error!(
+                self,
+                gst::CoreError::Failed,
+                ["The output memory is not writable"]
+            );
+            gst::FlowError::Error
+        })?;
+        let Some(hip_memory) = memory.downcast_memory_mut::<gst_hip::HipMemory>() else {
             gst::element_imp_error!(
                 self,
                 gst::CoreError::Negotiation,
@@ -548,31 +547,40 @@ impl RocJpegDec {
             );
             return Err(gst::FlowError::Error.into());
         };
-        let layout = hip_memory.video_info();
+        let layout = hip_memory.video_info().ok_or_else(|| {
+            gst::element_imp_error!(
+                self,
+                gst::CoreError::Failed,
+                ["The output HIP memory has no video info"]
+            );
+            gst::FlowError::Error
+        })?;
         debug_assert_eq!(layout.format(), format);
 
-        // Map the frame as device memory for writing.
-        let mut hip_frame =
-            HipVideoFrameRef::from_buffer_ref_writable(buffer, &layout).map_err(|_| {
-                gst::element_imp_error!(
-                    self,
-                    gst::CoreError::Failed,
-                    ["Failed to map the HIP memory"]
-                );
-                gst::FlowError::Error
-            })?;
+        // Map the memory as device memory for writing, the planes follow each other.
+        let hip_map = hip_memory.map_writable_hip().map_err(|_| {
+            gst::element_imp_error!(
+                self,
+                gst::CoreError::Failed,
+                ["Failed to map the HIP memory"]
+            );
+            gst::FlowError::Error
+        })?;
 
         let mut image = rocjpeg::Image::new();
         for plane in 0..layout.n_planes() {
-            let ptr = hip_frame
-                .plane_device_ptr_mut(plane)
-                .map_err(|_| gst::FlowError::Error)?;
+            let ptr = unsafe {
+                hip_map
+                    .device_ptr()
+                    .cast::<u8>()
+                    .add(layout.offset()[plane as usize])
+            };
             image.set_plane(plane as usize, ptr, layout.stride()[plane as usize] as u32);
         }
 
         let result =
             unsafe { decoder.decode(&stream, &DecodeParams::new(output_format), &mut image) };
-        drop(hip_frame);
+        drop(hip_map);
 
         result.map_err(|err| {
             if err.is_bad_jpeg() {

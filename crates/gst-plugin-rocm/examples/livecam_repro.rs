@@ -73,7 +73,9 @@ fn main() {
 
     // Detect the failure through the debug log.
     let failed = Arc::new(AtomicBool::new(false));
-    let pools = Arc::new(std::sync::Mutex::new(std::collections::BTreeSet::<String>::new()));
+    let pools = Arc::new(std::sync::Mutex::new(
+        std::collections::BTreeSet::<String>::new(),
+    ));
     gst::log::set_threshold_for_name("hipmemorycopy", gst::DebugLevel::Warning);
     gst::log::set_threshold_for_name("bufferpool", gst::DebugLevel::Debug);
     let log_function = {
@@ -141,9 +143,9 @@ fn main() {
 
     let reconfigures = Arc::new(std::sync::Mutex::new(Vec::<u64>::new()));
     let start = std::time::Instant::now();
-    src.static_pad("src").unwrap().add_probe(
-        gst::PadProbeType::EVENT_UPSTREAM,
-        {
+    src.static_pad("src")
+        .unwrap()
+        .add_probe(gst::PadProbeType::EVENT_UPSTREAM, {
             let reconfigures = reconfigures.clone();
             move |_, info| {
                 if let Some(gst::PadProbeData::Event(event)) = &info.data {
@@ -156,8 +158,7 @@ fn main() {
                 }
                 gst::PadProbeReturn::Ok
             }
-        },
-    );
+        });
 
     pipeline.set_state(gst::State::Playing).unwrap();
 
@@ -222,8 +223,17 @@ fn main() {
         println!("ERROR {error}");
         std::process::exit(2);
     }
-    println!("reconfigure events at ms: {:?}", reconfigures.lock().unwrap());
-    let pools = pools.lock().unwrap().iter().cloned().collect::<Vec<_>>().join(",");
+    println!(
+        "reconfigure events at ms: {:?}",
+        reconfigures.lock().unwrap()
+    );
+    let pools = pools
+        .lock()
+        .unwrap()
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(",");
     if failed.load(Ordering::SeqCst) {
         println!("pools {pools}");
         println!("FAIL");

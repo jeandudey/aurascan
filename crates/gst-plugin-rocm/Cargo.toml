@@ -15,9 +15,11 @@ crate-type = ["cdylib", "rlib"]
 path = "src/lib.rs"
 
 [dependencies]
-gst-hip = { package = "gstreamer-hip", path = "../gstreamer-hip" }
-gst.workspace = true
-gst-video.workspace = true
+# gstreamer-hip is not released yet, it needs the unreleased 0.26 bindings of gstreamer-rs (and
+# GStreamer 1.29+). The plugin is a separate shared library, the rest of the workspace stays on 0.25.
+gst-hip = { package = "gstreamer-hip", git = "https://gitlab.freedesktop.org/gstreamer/gstreamer-rs", rev = "375cc5f4de02621ca622eb871742f97c72f245da" }
+gst = { package = "gstreamer", git = "https://gitlab.freedesktop.org/gstreamer/gstreamer-rs", rev = "375cc5f4de02621ca622eb871742f97c72f245da", features = ["v1_30"] }
+gst-video = { package = "gstreamer-video", git = "https://gitlab.freedesktop.org/gstreamer/gstreamer-rs", rev = "375cc5f4de02621ca622eb871742f97c72f245da", features = ["v1_30"] }
 rocjpeg.workspace = true
 
 [build-dependencies]
@@ -38,4 +40,4 @@ import_library = false
 requires_private = "gstreamer-1.0, gstreamer-video-1.0, gstreamer-hip-1.0, gobject-2.0, glib-2.0, gmodule-2.0"
 
 [dev-dependencies]
-gst-app.workspace = true
+gst-app = { package = "gstreamer-app", git = "https://gitlab.freedesktop.org/gstreamer/gstreamer-rs", rev = "375cc5f4de02621ca622eb871742f97c72f245da" }

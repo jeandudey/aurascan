@@ -79,7 +79,7 @@ requirements:
     - libvorbis
     - expat
     - pango
-    - harfbuzz
+    - harfbuzz <15
   run:
     - gstreamer ==${{ version }}
   run_exports:

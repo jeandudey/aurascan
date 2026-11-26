@@ -13,7 +13,6 @@ glow.workspace = true
 gtk.workspace = true
 gst.workspace = true
 gst-plugin-aurascan.workspace = true
-gst-plugin-gtk4.workspace = true
 gst-video.workspace = true
 log.workspace = true
 thiserror.workspace = true

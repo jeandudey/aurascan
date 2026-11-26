@@ -397,10 +397,8 @@ dependencies = [
  "glib-build-tools",
  "glow 0.18.0",
  "gst-plugin-aurascan",
- "gst-plugin-gtk4",
  "gstreamer 0.25.4",
  "gstreamer-analytics",
- "gstreamer-app 0.25.2",
  "gstreamer-video 0.25.4",
  "gtk4",
  "libadwaita",
@@ -423,7 +421,6 @@ dependencies = [
  "futures-channel",
  "glow 0.18.0",
  "gst-plugin-aurascan",
- "gst-plugin-gtk4",
  "gstreamer 0.25.4",
  "gstreamer-video 0.25.4",
  "gtk4",
@@ -1747,16 +1744,6 @@ checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
 dependencies = [
  "crypto-common 0.2.2",
  "inout 0.2.2",
-]
-
-[[package]]
-name = "clang"
-version = "2.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b2ed30b30e1e17966b55ddd0b9dd2758fd824f0a6da6875c8abb17e6aba47c28"
-dependencies = [
- "clang-sys",
- "libc",
 ]
 
 [[package]]
@@ -3895,33 +3882,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gdk4-win32"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc22bb56e61bb3c8a18d3fb565f58a497caf01fdc05e7f0cf7993f85dedb8c9b"
-dependencies = [
- "cairo-rs",
- "gdk4",
- "gdk4-win32-sys",
- "gio",
- "glib 0.22.10",
- "libc",
-]
-
-[[package]]
-name = "gdk4-win32-sys"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd81f5145c5203b3852c4b02af462322b19311772f7d84f68084b18df055789c"
-dependencies = [
- "cairo-sys-rs",
- "gdk4-sys",
- "glib-sys 0.22.9",
- "libc",
- "system-deps 9.0.0",
-]
-
-[[package]]
 name = "gemm"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4586,26 +4546,8 @@ dependencies = [
  "gstreamer-analytics",
  "gstreamer-base 0.25.4",
  "gstreamer-video 0.25.4",
- "opencv",
  "scrfd-burn",
  "sixdrepnet360-burn",
-]
-
-[[package]]
-name = "gst-plugin-gtk4"
-version = "0.15.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d22a27972c25e706b428e78356458446314c70eb31aef07d4a32b843a6dea94"
-dependencies = [
- "async-channel",
- "gdk4-win32",
- "gst-plugin-version-helper",
- "gstreamer 0.25.4",
- "gstreamer-base 0.25.4",
- "gstreamer-gl",
- "gstreamer-video 0.25.4",
- "gtk4",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4614,7 +4556,7 @@ version = "0.1.0"
 dependencies = [
  "gst-plugin-version-helper",
  "gstreamer 0.26.0-alpha",
- "gstreamer-app 0.26.0-alpha",
+ "gstreamer-app",
  "gstreamer-hip",
  "gstreamer-video 0.26.0-alpha",
  "rocjpeg",
@@ -4705,21 +4647,6 @@ dependencies = [
 
 [[package]]
 name = "gstreamer-app"
-version = "0.25.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97f8ae9238c2352398dcc084de28df3f7099af216ac6c160b52318d23f25c010"
-dependencies = [
- "futures-core",
- "futures-sink",
- "glib 0.22.10",
- "gstreamer 0.25.4",
- "gstreamer-app-sys 0.25.4",
- "gstreamer-base 0.25.4",
- "libc",
-]
-
-[[package]]
-name = "gstreamer-app"
 version = "0.26.0-alpha"
 source = "git+https://gitlab.freedesktop.org/gstreamer/gstreamer-rs?rev=375cc5f4de02621ca622eb871742f97c72f245da#375cc5f4de02621ca622eb871742f97c72f245da"
 dependencies = [
@@ -4727,22 +4654,9 @@ dependencies = [
  "futures-sink",
  "glib 0.23.0-alpha",
  "gstreamer 0.26.0-alpha",
- "gstreamer-app-sys 0.26.0-alpha",
+ "gstreamer-app-sys",
  "gstreamer-base 0.26.0-alpha",
  "libc",
-]
-
-[[package]]
-name = "gstreamer-app-sys"
-version = "0.25.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0798b8aef6694341d40bb81edc759f8979b896b59f9f0f45d8cfa3bb7bf2e743"
-dependencies = [
- "glib-sys 0.22.9",
- "gstreamer-base-sys 0.25.4",
- "gstreamer-sys 0.25.4",
- "libc",
- "system-deps 9.0.0",
 ]
 
 [[package]]
@@ -4805,35 +4719,6 @@ dependencies = [
  "glib-sys 0.23.0-alpha",
  "gobject-sys 0.23.0-alpha",
  "gstreamer-sys 0.26.0-alpha",
- "libc",
- "system-deps 9.0.0",
-]
-
-[[package]]
-name = "gstreamer-gl"
-version = "0.25.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "653f035dde811c0c63d0f6b180f30213614d870732848f93c53203a2f3baffb8"
-dependencies = [
- "glib 0.22.10",
- "gstreamer 0.25.4",
- "gstreamer-base 0.25.4",
- "gstreamer-gl-sys",
- "gstreamer-video 0.25.4",
- "libc",
-]
-
-[[package]]
-name = "gstreamer-gl-sys"
-version = "0.25.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f533eaf84f0155f105cadddc61e4191e933bd9cf784dcb121dc503ecefc0bc9e"
-dependencies = [
- "glib-sys 0.22.9",
- "gobject-sys 0.22.9",
- "gstreamer-base-sys 0.25.4",
- "gstreamer-sys 0.25.4",
- "gstreamer-video-sys 0.25.4",
  "libc",
  "system-deps 9.0.0",
 ]
@@ -7155,41 +7040,6 @@ name = "opaque-debug"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
-
-[[package]]
-name = "opencv"
-version = "0.101.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cac4182ca27a86f18c4f07f4ccf83ae8cc68fe8080734ca75745f617f6658c89"
-dependencies = [
- "cc",
- "dunce",
- "jobserver",
- "libc",
- "num-traits",
- "opencv-binding-generator",
- "pkg-config",
- "semver",
- "shlex 2.0.1",
- "vcpkg",
- "windows",
- "winsplit",
-]
-
-[[package]]
-name = "opencv-binding-generator"
-version = "0.107.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42973794347e82fc07e29700c422f1d2cdda9c4b124247ae4f66c5f08fb22856"
-dependencies = [
- "clang",
- "clang-sys",
- "dunce",
- "percent-encoding",
- "regex",
- "semver",
- "shlex 2.0.1",
-]
 
 [[package]]
 name = "openssl-probe"
@@ -10715,12 +10565,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "vcpkg"
-version = "0.2.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
-
-[[package]]
 name = "version-compare"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11591,12 +11435,6 @@ checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
 dependencies = [
  "memchr",
 ]
-
-[[package]]
-name = "winsplit"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ab703352da6a72f35c39a533526393725640575bb211f61987a2748323ad956"
 
 [[package]]
 name = "wit-bindgen"

@@ -20,6 +20,8 @@ builddir*
 # Pixi
 *.AppImage
 *.conda
+*.AppDir
 .pixi/*
 !.pixi/config.toml
 /dist
+environment.tar

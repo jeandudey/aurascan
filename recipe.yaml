@@ -1,0 +1,47 @@
+schema_version: 1
+
+package:
+  name: aurascan
+  version: 0.1.0
+
+source:
+  path: .
+
+build:
+  number: 0
+  script: |
+    cargo install --locked --no-track --root $PREFIX --path .
+    mkdir -p $PREFIX/share/tech.jeandudey.Aurascan
+    mkdir -p $PREFIX/share/applications
+    mkdir -p $PREFIX/share/glib-2.0/schemas
+    mkdir -p $PREFIX/share/icons/hicolor/scalable/apps
+    cp $SRC_DIR/data/tech.jeandudey.Aurascan.desktop $PREFIX/share/applications
+    cp $SRC_DIR/data/tech.jeandudey.Aurascan.svg $PREFIX/share/icons/hicolor/scalable/apps
+    cp $SRC_DIR/data/tech.jeandudey.Aurascan.gschema.xml $PREFIX/share/glib-2.0/schemas/
+    glib-compile-resources \
+      --sourcedir=data/resources \
+      --target=$PREFIX/share/tech.jeandudey.Aurascan/tech.jeandudey.Aurascan.gresource \
+      data/resources/resources.gresource.xml
+
+requirements:
+  build:
+    - ${{ compiler('c') }}
+    - ${{ compiler('rust') }}
+    - cargo-bundle-licenses
+    - glib
+    - pkgconf
+  host:
+    - epoxy
+    - expat
+    - glib
+    - gst-plugins-bad
+    - gst-plugins-base
+    - gstreamer
+    - gtk4
+    - libadwaita
+    - zlib
+  run:
+    - gst-plugin-pipewire
+    - gst-plugins-good
+    - gst-plugins-rs
+    - pipewire

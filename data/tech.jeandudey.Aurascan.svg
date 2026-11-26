@@ -3,4 +3,8 @@ SPDX-FileCopyrightText: 2026 Jean-Pierre De Jesus DIAZ
 
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>
+<!-- Placeholder artwork. The icon must draw something: GTK crashes when it renders an empty one. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <circle cx="128" cy="128" r="112" fill="#3584e4"/>
+  <circle cx="128" cy="128" r="48" fill="none" stroke="#ffffff" stroke-width="16"/>
+</svg>

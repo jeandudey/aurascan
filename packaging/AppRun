@@ -1,0 +1,9 @@
+#!/bin/sh
+HERE="$(dirname "$(readlink -f "$0")")"
+export PATH="$HERE/env/bin:$PATH"
+export CONDA_SHLVL=1
+export CONDA_PREFIX="$HERE/env"
+. "$CONDA_PREFIX/etc/conda/activate.d/libglib_activate.sh"
+. "$CONDA_PREFIX/etc/conda/activate.d/libxml2-split_activate.sh"
+export GSETTINGS_SCHEMA_DIR="$CONDA_PREFIX/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:$GSETTINGS_SCHEMA_DIR}"
+exec "$CONDA_PREFIX/bin/aurascan"

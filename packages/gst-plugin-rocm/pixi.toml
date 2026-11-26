@@ -12,9 +12,9 @@ backend = { name = "pixi-build-rattler-build", version = "0.*" }
 gstreamer = { path = "../gstreamer" }
 gst-plugins-base = { path = "../gst-plugins-base" }
 gst-plugins-bad = { path = "../gst-plugins-bad" }
-librocjpeg-devel = { path = "../rocjpeg" }
+librocjpeg-devel = "7.2.4"
 
 [package.run-dependencies]
 gst-plugins-bad = { path = "../gst-plugins-bad" }
-librocjpeg = { path = "../rocjpeg" }
+librocjpeg = "7.2.4"
 hip-runtime-amd = { path = "../hip-runtime-amd" }

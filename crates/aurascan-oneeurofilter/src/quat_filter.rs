@@ -21,7 +21,7 @@ impl QuatFilter {
 
     pub fn filter(&mut self, mut q: [f64; 4], t: f64) -> [f64; 4] {
         if let Some(last) = self.last {
-            let dot = q[0] * last[0] + q[1] * last[1] + q[2] * last[2] + q[3] + last[3];
+            let dot = q[0] * last[0] + q[1] * last[1] + q[2] * last[2] + q[3] * last[3];
             if dot < 0.0 {
                 for c in q.iter_mut() {
                     *c = -*c;

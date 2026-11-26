@@ -19,12 +19,71 @@ static CAT: LazyLock<gst::DebugCategory> = LazyLock::new(|| {
     )
 });
 
-#[derive(Debug, Default)]
+/// Default height of a face detection box, in meters: roughly from the hairline to the chin.
+const DEFAULT_FACE_HEIGHT: f64 = 0.19;
+
+#[derive(Debug)]
 pub struct SolvePnp {
     intrinsics: Mutex<Intrinsics>,
+    face_height: Mutex<f64>,
+}
+
+impl Default for SolvePnp {
+    fn default() -> Self {
+        Self {
+            intrinsics: Default::default(),
+            face_height: Mutex::new(DEFAULT_FACE_HEIGHT),
+        }
+    }
 }
 
 impl SolvePnp {
+    /// Estimates the position of the selected face from the size of its detection box, for models
+    /// without keypoints.
+    fn estimate_from_face_box(&self, buf: &mut gst::BufferRef) {
+        let face = {
+            let Ok(meta) = gst::meta::CustomMeta::from_buffer(buf, "SelectedFaceMeta") else {
+                return;
+            };
+            let structure = meta.structure();
+            let field = |name| structure.get::<i32>(name).map(f64::from);
+
+            match (field("x"), field("y"), field("w"), field("h")) {
+                (Ok(x), Ok(y), Ok(w), Ok(h)) => [x, y, w, h],
+                _ => {
+                    gst::error!(CAT, imp = self, "Failed to parse SelectedFaceMeta");
+                    return;
+                }
+            }
+        };
+
+        let face_height = *self.face_height.lock().unwrap();
+        let translation = self
+            .intrinsics
+            .lock()
+            .unwrap()
+            .translation_from_face_box(face, face_height);
+        let Some([x, y, z]) = translation else {
+            gst::warning!(
+                CAT,
+                imp = self,
+                "Can't estimate the position, are the camera intrinsics configured?"
+            );
+            return;
+        };
+
+        gst::debug!(CAT, imp = self, "x={x:.3} y={y:.3} z={z:.3}");
+
+        let Ok(mut meta) = gst::meta::CustomMeta::add(buf, "PnpResultMeta") else {
+            gst::error!(CAT, imp = self, "Failed to add PnpResultMeta");
+            return;
+        };
+        let structure = meta.mut_structure();
+        structure.set("x", x);
+        structure.set("y", y);
+        structure.set("z", z);
+    }
+
     fn solve(
         &self,
         object_points: &Mat,
@@ -103,6 +162,16 @@ impl ObjectImpl for SolvePnp {
                     .default_value(0.0)
                     .mutable_playing()
                     .build(),
+                glib::ParamSpecDouble::builder("face-height")
+                    .nick("Face Height")
+                    .blurb(
+                        "Height of a face detection box in meters, used to estimate the position \
+                         without keypoints",
+                    )
+                    .minimum(0.01)
+                    .default_value(DEFAULT_FACE_HEIGHT)
+                    .mutable_playing()
+                    .build(),
             ]
         });
 
@@ -123,6 +192,9 @@ impl ObjectImpl for SolvePnp {
             "cy" => {
                 self.intrinsics.lock().unwrap().cy = value.get().unwrap();
             }
+            "face-height" => {
+                *self.face_height.lock().unwrap() = value.get().unwrap();
+            }
             _ => unimplemented!(),
         }
     }
@@ -133,6 +205,7 @@ impl ObjectImpl for SolvePnp {
             "fy" => self.intrinsics.lock().unwrap().fy.to_value(),
             "cx" => self.intrinsics.lock().unwrap().cx.to_value(),
             "cy" => self.intrinsics.lock().unwrap().cy.to_value(),
+            "face-height" => self.face_height.lock().unwrap().to_value(),
             _ => unimplemented!(),
         }
     }
@@ -190,7 +263,9 @@ impl BaseTransformImpl for SolvePnp {
     fn transform_ip(&self, buf: &mut gst::BufferRef) -> Result<gst::FlowSuccess, gst::FlowError> {
         gst::debug!(CAT, imp = self, "SolvePnp::transform_ip");
 
+        // Without keypoints there is no PnP problem to solve.
         let Ok(meta) = gst::meta::CustomMeta::from_buffer(buf, "PnpProblemMeta") else {
+            self.estimate_from_face_box(buf);
             return Ok(gst::FlowSuccess::Ok);
         };
 
@@ -232,6 +307,25 @@ impl Intrinsics {
 
     pub fn dist_coeffs_valid(&self) -> bool {
         matches!(self.dist_coeffs.len(), 0 | 4 | 5 | 8 | 12 | 14)
+    }
+
+    /// Position of a face from its `[x, y, width, height]` box, in meters and in camera
+    /// coordinates: x to the right, y down and z away from the camera.
+    pub fn translation_from_face_box(
+        &self,
+        [x, y, width, height]: [f64; 4],
+        face_height: f64,
+    ) -> Option<[f64; 3]> {
+        if !self.is_configured() || width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+
+        // The height is used since turning the head sideways changes the width much more.
+        let tz = self.fy * face_height / height;
+        let tx = (x + width / 2.0 - self.cx) * tz / self.fx;
+        let ty = (y + height / 2.0 - self.cy) * tz / self.fy;
+
+        Some([tx, ty, tz])
     }
 
     pub fn camera_matrix(&self) -> opencv::Result<Mat> {
@@ -278,5 +372,54 @@ impl TryFrom<gst::MetaRef<'_, gst::meta::CustomMeta>> for PnpProblemMeta {
             object_points: Mat::default(),
             image_points: Vector::default(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn intrinsics() -> Intrinsics {
+        Intrinsics {
+            fx: 500.0,
+            fy: 500.0,
+            cx: 320.0,
+            cy: 320.0,
+            dist_coeffs: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn centered_face_is_on_the_optical_axis() {
+        let [x, y, z] = intrinsics()
+            .translation_from_face_box([270.0, 270.0, 100.0, 100.0], 0.2)
+            .unwrap();
+        assert_eq!((x, y, z), (0.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn smaller_face_is_further_and_offsets_scale_with_depth() {
+        // The center of the box is 100 pixels to the right and 50 above the center.
+        let [x, y, z] = intrinsics()
+            .translation_from_face_box([395.0, 245.0, 50.0, 50.0], 0.2)
+            .unwrap();
+        assert_eq!(z, 2.0);
+        assert!((x - 0.4).abs() < 1e-12);
+        assert!((y + 0.2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn needs_intrinsics_and_a_non_empty_box() {
+        let face = [0.0, 0.0, 10.0, 10.0];
+        assert!(
+            Intrinsics::default()
+                .translation_from_face_box(face, 0.2)
+                .is_none()
+        );
+        assert!(
+            intrinsics()
+                .translation_from_face_box([0.0, 0.0, 10.0, 0.0], 0.2)
+                .is_none()
+        );
     }
 }

@@ -349,7 +349,7 @@ fn add_detection_meta(
                 }
             }
         } else {
-            gst::warning!(CAT, "can't add keypoint metadata, ignoring");
+            gst::trace!(CAT, "The model has no keypoints");
         }
     }
 }

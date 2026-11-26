@@ -113,6 +113,18 @@ mod imp {
                     log::debug!("FPS: {fps}, Drop Rate: {droprate}, AVG: {avgfps}");
                 });
 
+            self.viewfinder.connect_head_pose(glib::clone!(
+                #[weak]
+                obj,
+                move |_, pose| obj.imp().headposeview.set_pose(&pose)
+            ));
+            self.viewfinder
+                .connect_detect_head_pose_notify(glib::clone!(
+                    #[weak]
+                    obj,
+                    move |_| obj.on_detect_head_pose_changed()
+                ));
+
             // Load the backend type and watch for changes from the
             // preferences.
             obj.load_backend_type();
@@ -242,15 +254,19 @@ impl Window {
     fn toggle_detection(&self) {
         let viewfinder = &self.imp().viewfinder;
         viewfinder.set_detect_head_pose(!viewfinder.detect_head_pose());
+    }
 
-        // Starting can fail, show what the viewfinder is actually doing.
-        if viewfinder.detect_head_pose() {
-            self.imp()
-                .play_button
+    /// Shows what the viewfinder is actually doing, the detection can fail to start or stop on an
+    /// error.
+    fn on_detect_head_pose_changed(&self) {
+        let imp = self.imp();
+
+        if imp.viewfinder.detect_head_pose() {
+            imp.headposeview.reset_origin();
+            imp.play_button
                 .set_icon_name("media-playback-stop-symbolic");
         } else {
-            self.imp()
-                .play_button
+            imp.play_button
                 .set_icon_name("media-playback-start-symbolic");
         }
     }

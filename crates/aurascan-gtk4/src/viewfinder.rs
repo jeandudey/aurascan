@@ -8,6 +8,15 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib};
 
+use crate::head_pose::{HeadPose, HeadPoseSmoother};
+
+/// Width and height of the input of the face detector.
+const DETECTOR_SIZE: i32 = 640;
+
+/// Assumed horizontal field of view of the camera, used to estimate the position of the head until
+/// cameras can be calibrated.
+const CAMERA_HORIZONTAL_FOV_DEGREES: f64 = 60.0;
+
 #[derive(Default, Debug, Clone, Copy, PartialEq, glib::Enum)]
 #[enum_type(name = "AscViewfinderState")]
 pub enum ViewfinderState {
@@ -307,7 +316,9 @@ mod imp {
                     glib::subclass::Signal::builder("fps-measurements")
                         .param_types([f64::static_type(), f64::static_type(), f64::static_type()])
                         .build(),
-                    glib::subclass::Signal::builder("head-tracking-sample").build(),
+                    glib::subclass::Signal::builder("head-pose")
+                        .param_types([HeadPose::static_type()])
+                        .build(),
                 ]
             });
 
@@ -535,11 +546,13 @@ impl Viewfinder {
             .property("add-borders", true)
             .build()?;
 
-        let caps = gst_video::VideoCapsBuilder::new()
-            .format(gst_video::VideoFormat::Rgb)
-            .width(640)
-            .height(640)
-            .pixel_aspect_ratio(gst::Fraction::new(1, 1))
+        // The models take float input. A string, the bindings only know this format from
+        // GStreamer 1.30.
+        let caps = gst::Caps::builder("video/x-raw")
+            .field("format", "RGBP_F32LE")
+            .field("width", DETECTOR_SIZE)
+            .field("height", DETECTOR_SIZE)
+            .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
             .build();
 
         let capsfilter = gst::ElementFactory::make("capsfilter")
@@ -553,10 +566,17 @@ impl Viewfinder {
             );
         }
 
+        // ONNX Runtime's default makes the thread pools of both models fight each other, which is
+        // several times slower.
+        let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let detector_threads = (cpus / 4).clamp(1, 4) as i32;
+        let head_pose_threads = (cpus / 2).clamp(1, 8) as i32;
+
         let scrfdinference = gst::ElementFactory::make("onnxinference")
             .property_from_str("execution-provider", "cpu")
             .property_from_str("optimization-level", "enable-all")
             .property("model-file", crate::model_path("scrfd_500m.onnx"))
+            .property("intra-op-threads", detector_threads)
             .build()?;
 
         let scrfdtensordec = gst::ElementFactory::make("scrfdtensordec").build()?;
@@ -567,10 +587,10 @@ impl Viewfinder {
 
         let videocropscale = gst::ElementFactory::make("videocropscale").build()?;
 
-        let crop_caps = gst_video::VideoCapsBuilder::new()
-            .format(gst_video::VideoFormat::Rgb)
-            .width(224)
-            .height(224)
+        // Not a video caps builder, it would restrict the format.
+        let crop_caps = gst::Caps::builder("video/x-raw")
+            .field("width", 224)
+            .field("height", 224)
             .build();
 
         let cropcapsfilter = gst::ElementFactory::make("capsfilter")
@@ -581,11 +601,48 @@ impl Viewfinder {
             .property_from_str("execution-provider", "cpu")
             .property_from_str("optimization-level", "enable-all")
             .property("model-file", crate::model_path("sixdrepnet360.onnx"))
+            .property("intra-op-threads", head_pose_threads)
             .build()?;
 
         let sixdrepnet360tensordec = gst::ElementFactory::make("sixdrepnet360tensordec").build()?;
 
-        let cvsolvepnp = gst::ElementFactory::make("cvsolvepnp").build()?;
+        // Intrinsics of the frame the face is detected in. The camera image is letterboxed into
+        // it, so for a landscape camera its width covers the whole field of view.
+        let center = f64::from(DETECTOR_SIZE) / 2.0;
+        let focal_length = center / (CAMERA_HORIZONTAL_FOV_DEGREES.to_radians() / 2.0).tan();
+        let cvsolvepnp = gst::ElementFactory::make("cvsolvepnp")
+            .property("fx", focal_length)
+            .property("fy", focal_length)
+            .property("cx", center)
+            .property("cy", center)
+            .build()?;
+
+        let (pose_sender, pose_receiver) = async_channel::unbounded::<(HeadPose, f64)>();
+        cvsolvepnp.static_pad("src").unwrap().add_probe(
+            gst::PadProbeType::BUFFER,
+            move |_, info| {
+                if let Some(buffer) = info.buffer()
+                    && let Some(pose) = HeadPose::from_buffer(buffer)
+                    && let Some(pts) = buffer.pts()
+                {
+                    let time = pts.nseconds() as f64 / 1e9;
+                    pose_sender.try_send((pose, time)).ok();
+                }
+
+                gst::PadProbeReturn::Ok
+            },
+        );
+
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = obj)]
+            self,
+            async move {
+                let mut smoother = HeadPoseSmoother::default();
+                while let Ok((pose, time)) = pose_receiver.recv().await {
+                    obj.emit_head_pose(smoother.smooth(pose, time));
+                }
+            }
+        ));
 
         let fakesink = gst::ElementFactory::make("fakesink")
             .property("sync", false)
@@ -702,8 +759,42 @@ impl Viewfinder {
             err.debug()
         );
 
+        // A failure of the inference branch only stops the detection.
+        let from_inference_branch =
+            self.imp()
+                .inference_branch
+                .borrow()
+                .as_ref()
+                .is_some_and(|branch| {
+                    err.src()
+                        .is_some_and(|src| src == branch || src.has_as_ancestor(branch))
+                });
+        if from_inference_branch {
+            self.set_detect_head_pose(false);
+            return;
+        }
+
         if self.imp().camerabin().current_state() != gst::State::Playing {
             self.imp().set_state(ViewfinderState::Error);
+        }
+    }
+
+    pub fn connect_head_pose<F>(&self, f: F) -> glib::SignalHandlerId
+    where
+        F: Fn(&Self, HeadPose) + 'static,
+    {
+        self.connect_closure(
+            "head-pose",
+            false,
+            glib::closure_local!(|obj, pose| f(obj, pose)),
+        )
+    }
+
+    fn emit_head_pose(&self, pose: HeadPose) {
+        // Samples can still be queued after the detection stops.
+        if self.detect_head_pose() {
+            log::trace!("{pose:?}");
+            self.emit_by_name::<()>("head-pose", &[&pose]);
         }
     }
 

@@ -216,13 +216,14 @@ impl Renderer {
         yaw: f32,
         pitch: f32,
         roll: f32,
+        offset: [f32; 3],
         aspect: f32,
     ) {
         queue.write_buffer(
             &self.bust_uniform_buf,
             0,
             bytemuck::cast_slice(&[Uniforms {
-                mvp: build_mvp(yaw, pitch, roll, aspect),
+                mvp: build_mvp(yaw, pitch, roll, offset, aspect),
             }]),
         );
         queue.write_buffer(
@@ -285,15 +286,38 @@ fn build_vp(aspect: f32) -> Mat4 {
     flip_y * proj * view
 }
 
-fn build_mvp(yaw: f32, pitch: f32, roll: f32, aspect: f32) -> [[f32; 4]; 4] {
-    let rotation = Quat::from_euler(
-        glam::EulerRot::XYZ,
-        pitch.to_radians(),
-        yaw.to_radians(),
-        roll.to_radians(),
-    );
-    let model = Mat4::from_quat(rotation);
+fn build_mvp(yaw: f32, pitch: f32, roll: f32, offset: [f32; 3], aspect: f32) -> [[f32; 4]; 4] {
+    let model =
+        Mat4::from_translation(Vec3::from(offset)) * Mat4::from_quat(rotation(yaw, pitch, roll));
     (build_vp(aspect) * model).to_cols_array_2d()
+}
+
+/// Rotation of the head, which faces +z, for angles in degrees as estimated from the camera image.
+///
+/// The view mirrors the user. In the camera image a positive yaw turns the face to the left, a
+/// positive pitch turns it up and a positive roll tilts it clockwise. The angles apply in Z (roll),
+/// Y (yaw), X (pitch) order.
+fn rotation(yaw: f32, pitch: f32, roll: f32) -> Quat {
+    Quat::from_euler(
+        glam::EulerRot::ZYX,
+        roll.to_radians(),
+        yaw.to_radians(),
+        -pitch.to_radians(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn angles_turn_the_mirrored_head() {
+        // Positive yaw and pitch turn the face to the right of the screen and up.
+        assert!((rotation(30.0, 0.0, 0.0) * Vec3::Z).x > 0.4);
+        assert!((rotation(0.0, 30.0, 0.0) * Vec3::Z).y > 0.4);
+        // Positive roll tilts the top of the head to the left of the screen.
+        assert!((rotation(0.0, 0.0, 30.0) * Vec3::Y).x < -0.4);
+    }
 }
 
 const SHADER: &str = r#"

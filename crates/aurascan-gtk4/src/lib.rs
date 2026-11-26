@@ -7,6 +7,7 @@ use gst::prelude::*;
 
 mod camera;
 mod device_provider;
+mod head_pose;
 mod head_pose_view;
 mod pipeline_tee;
 mod steam_application;
@@ -15,6 +16,7 @@ mod wgpu_area;
 
 pub use camera::Camera;
 pub use device_provider::{DeviceProvider, DeviceProviderError};
+pub use head_pose::HeadPose;
 pub use head_pose_view::HeadPoseView;
 pub use pipeline_tee::PipelineTee;
 pub use steam_application::SteamApplication;

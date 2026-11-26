@@ -417,8 +417,10 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "aurascan-headposeview",
+ "aurascan-oneeurofilter",
  "epoxy-sys",
  "futures-channel",
+ "glam 0.33.12",
  "glow 0.18.0",
  "gst-plugin-aurascan",
  "gstreamer 0.25.4",

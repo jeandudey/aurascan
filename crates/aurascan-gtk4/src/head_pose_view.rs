@@ -25,7 +25,6 @@ mod imp {
         offset: RefCell<[f32; 3]>,
         /// First position received, shown at the center of the scene.
         origin: RefCell<Option<[f64; 3]>>,
-        aspect_ratio: RefCell<f32>,
         wgpu_area: WGPUArea,
     }
 
@@ -69,14 +68,6 @@ mod imp {
 
             self.wgpu_area.set_auto_render(false);
 
-            self.wgpu_area.connect_resize(glib::clone!(
-                #[weak]
-                obj,
-                move |_wgpu_area, width, height| {
-                    *obj.imp().aspect_ratio.borrow_mut() = width as f32 / height as f32;
-                }
-            ));
-
             self.wgpu_area.connect_render_wgpu(glib::clone!(
                 #[weak]
                 obj,
@@ -85,7 +76,6 @@ mod imp {
                         Renderer::new(
                             &wgpu_area.device().unwrap(),
                             wgpu_area.color_view().unwrap().texture().format(),
-                            wgpu_area.depth_view().unwrap().texture().format(),
                         )
                     });
 
@@ -94,12 +84,10 @@ mod imp {
                         &wgpu_area.device().unwrap(),
                         &wgpu_area.queue().unwrap(),
                         &wgpu_area.color_view().unwrap(),
-                        &wgpu_area.depth_view().unwrap(),
                         yaw,
                         pitch,
                         roll,
                         *obj.imp().offset.borrow(),
-                        *obj.imp().aspect_ratio.borrow(),
                     );
                 }
             ));

@@ -16,7 +16,6 @@ struct Gpu {
     renderer: Renderer,
     window: Arc<Window>,
     start: std::time::Instant,
-    depth_view: wgpu::TextureView,
 }
 
 impl Gpu {
@@ -53,8 +52,7 @@ impl Gpu {
         };
         surface.configure(&device, &config);
 
-        let renderer = Renderer::new(&device, format, wgpu::TextureFormat::Depth32Float);
-        let depth_view = Self::depth_texture(&device, w, h);
+        let renderer = Renderer::new(&device, format);
 
         Self {
             surface,
@@ -64,7 +62,6 @@ impl Gpu {
             renderer,
             window,
             start: std::time::Instant::now(),
-            depth_view,
         }
     }
 
@@ -73,32 +70,11 @@ impl Gpu {
             self.config.width = w;
             self.config.height = h;
             self.surface.configure(&self.device, &self.config);
-            self.depth_view = Self::depth_texture(&self.device, w, h);
         }
-    }
-
-    fn depth_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
-        device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("depth"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Depth32Float,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            })
-            .create_view(&wgpu::TextureViewDescriptor::default())
     }
 
     fn frame(&mut self) {
         let t = self.start.elapsed().as_secs_f32();
-        let aspect = self.config.width as f32 / self.config.height as f32;
 
         let wgpu::CurrentSurfaceTexture::Success(frame) = self.surface.get_current_texture() else {
             panic!("no texture")
@@ -108,11 +84,11 @@ impl Gpu {
             &self.device,
             &self.queue,
             &color_view,
-            &self.depth_view,
+            // Turn from side to side to show the shape.
+            50.0 * t.sin(),
             0.0,
             0.0,
-            0.0,
-            aspect,
+            [0.0; 3],
         );
         self.queue.present(frame);
     }

@@ -70,7 +70,7 @@ impl FaceSelector {
 
     fn select_id<D: FaceDetection>(
         &mut self,
-        mut detections: impl Iterator<Item = D> + Clone,
+        detections: impl Iterator<Item = D> + Clone,
         frame_width: f32,
         frame_height: f32,
         score_margin: f32,

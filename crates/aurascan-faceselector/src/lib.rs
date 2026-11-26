@@ -5,14 +5,21 @@ use std::cmp::Ordering;
 #[derive(Debug)]
 pub struct FaceSelector {
     current_id: Option<u64>,
+    /// Box of the selected face when it was last seen, as `[x, y, width, height]`.
+    last_box: Option<[f32; 4]>,
     missing: usize,
 }
+
+/// Minimum overlap, as intersection over union, for a detection with a new ID to be considered the
+/// selected face.
+const SAME_FACE_IOU: f32 = 0.3;
 
 impl FaceSelector {
     /// Create a new [`FaceSelector`].
     pub fn new() -> Self {
         Self {
             current_id: None,
+            last_box: None,
             missing: 0,
         }
     }
@@ -22,6 +29,9 @@ impl FaceSelector {
     /// - `score_margin` is the added margin to the calculated score to
     /// switch to a new face, if the tracked face is present in the
     /// detections but a face with a higher score is present.
+    ///
+    /// If the selected ID is gone but there is a detection where the face was last seen, it is
+    /// selected right away: trackers sometimes give a face a new ID.
     ///
     /// - `missing_threshold` is the threshold of how many frames (calls to
     /// [`FaceSelector::select`]) the face must be missing to drop the
@@ -33,6 +43,32 @@ impl FaceSelector {
     /// face is not present in the detections and it hasn't been dropped
     /// yet.
     pub fn select<D: FaceDetection>(
+        &mut self,
+        detections: impl Iterator<Item = D> + Clone,
+        frame_width: f32,
+        frame_height: f32,
+        score_margin: f32,
+        missing_threshold: usize,
+    ) -> Option<u64> {
+        let selected = self.select_id(
+            detections.clone(),
+            frame_width,
+            frame_height,
+            score_margin,
+            missing_threshold,
+        );
+
+        if let Some(detection) = selected.and_then(|id| {
+            let mut detections = detections;
+            detections.find(|detection| detection.id() == id)
+        }) {
+            self.last_box = Some(bounding_box(&detection));
+        }
+
+        selected
+    }
+
+    fn select_id<D: FaceDetection>(
         &mut self,
         mut detections: impl Iterator<Item = D> + Clone,
         frame_width: f32,
@@ -56,8 +92,23 @@ impl FaceSelector {
         };
 
         // Search for a detection with the current ID selected.
-        let maybe_detection = detections.find(|detection| detection.id() == current_id);
+        let maybe_detection = detections
+            .clone()
+            .find(|detection| detection.id() == current_id);
         let Some(matching_detection) = maybe_detection else {
+            // The same face under a new ID.
+            if let Some(last_box) = self.last_box {
+                let overlapping = detections
+                    .map(|detection| (iou(bounding_box(&detection), last_box), detection.id()))
+                    .filter(|(iou, _)| *iou >= SAME_FACE_IOU)
+                    .max_by(|(a, _), (b, _)| a.total_cmp(b));
+                if let Some((_, id)) = overlapping {
+                    self.missing = 0;
+                    self.current_id = Some(id);
+                    return self.current_id;
+                }
+            }
+
             self.missing += 1;
 
             // If missing for too long, select the best face as the new one being tracked.
@@ -107,6 +158,24 @@ pub trait FaceDetection {
 
     /// The ID of the face detection.
     fn id(&self) -> u64;
+}
+
+fn bounding_box<D: FaceDetection>(detection: &D) -> [f32; 4] {
+    [detection.x(), detection.y(), detection.w(), detection.h()]
+}
+
+/// Intersection over union of two `[x, y, width, height]` boxes.
+fn iou([ax, ay, aw, ah]: [f32; 4], [bx, by, bw, bh]: [f32; 4]) -> f32 {
+    let width = ((ax + aw).min(bx + bw) - ax.max(bx)).max(0.0);
+    let height = ((ay + ah).min(by + bh) - ay.max(by)).max(0.0);
+    let intersection = width * height;
+    let union = aw * ah + bw * bh - intersection;
+
+    if union > 0.0 {
+        intersection / union
+    } else {
+        0.0
+    }
 }
 
 /// Compute the face score.
@@ -223,4 +292,72 @@ fn debug_assert_detection<D: FaceDetection>(detection: &D, frame_width: f32, fra
         detection.w(),
         detection.h(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug, Clone, Copy)]
+    struct Face {
+        id: u64,
+        x: f32,
+    }
+
+    impl FaceDetection for Face {
+        fn x(&self) -> f32 {
+            self.x
+        }
+
+        fn y(&self) -> f32 {
+            200.0
+        }
+
+        fn w(&self) -> f32 {
+            100.0
+        }
+
+        fn h(&self) -> f32 {
+            100.0
+        }
+
+        fn score(&self) -> f32 {
+            0.9
+        }
+
+        fn id(&self) -> u64 {
+            self.id
+        }
+    }
+
+    fn select(selector: &mut FaceSelector, faces: &[Face]) -> Option<u64> {
+        selector.select(faces.iter().copied(), 640.0, 640.0, 0.15, 3)
+    }
+
+    #[test]
+    fn a_new_id_in_the_same_place_is_selected_right_away() {
+        let mut selector = FaceSelector::new();
+        assert_eq!(select(&mut selector, &[Face { id: 0, x: 200.0 }]), Some(0));
+        assert_eq!(select(&mut selector, &[Face { id: 1, x: 230.0 }]), Some(1));
+    }
+
+    #[test]
+    fn it_follows_the_face_across_dropped_detections() {
+        let mut selector = FaceSelector::new();
+        assert_eq!(select(&mut selector, &[Face { id: 0, x: 200.0 }]), Some(0));
+        assert_eq!(select(&mut selector, &[]), None);
+        assert_eq!(select(&mut selector, &[Face { id: 1, x: 200.0 }]), Some(1));
+    }
+
+    #[test]
+    fn another_face_elsewhere_waits_for_the_threshold() {
+        let mut selector = FaceSelector::new();
+        assert_eq!(select(&mut selector, &[Face { id: 0, x: 100.0 }]), Some(0));
+
+        let other = [Face { id: 1, x: 400.0 }];
+        for _ in 0..3 {
+            assert_eq!(select(&mut selector, &other), None);
+        }
+        assert_eq!(select(&mut selector, &other), Some(1));
+    }
 }

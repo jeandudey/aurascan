@@ -25,7 +25,7 @@ aurascan = { path = "." }
 appimage = { features = ["appimage"], no-default-feature = true }
 
 [tasks.build-conda]
-cmd = "pixi publish --path ."
+cmd = "pixi publish --clean --path ."
 inputs = ["recipe.yaml"]
 outputs = ["aurascan-*.conda"]
 
@@ -40,3 +40,8 @@ cmd = "rm -rf Aurascan.AppDir && mkdir -p Aurascan.AppDir && cd Aurascan.AppDir 
 inputs = ["packaging/AppRun", "environment.tar"]
 outputs = ["Aurascan.AppDir"]
 depends-on = ["build-environment"]
+
+[tasks.download-appimagetool]
+description = "Download appimagetool into dist/"
+cmd = "mkdir -p dist && curl --fail --location --output dist/appimagetool-x86_64.AppImage https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage && echo 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  dist/appimagetool-x86_64.AppImage' | sha256sum --check && chmod +x dist/appimagetool-x86_64.AppImage"
+outputs = ["dist/appimagetool-x86_64.AppImage"]

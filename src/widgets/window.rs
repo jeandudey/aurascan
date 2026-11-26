@@ -240,10 +240,11 @@ impl Window {
     }
 
     fn toggle_detection(&self) {
-        let should_play = !self.imp().viewfinder.detect_head_pose();
-        self.imp().viewfinder.set_detect_head_pose(should_play);
+        let viewfinder = &self.imp().viewfinder;
+        viewfinder.set_detect_head_pose(!viewfinder.detect_head_pose());
 
-        if should_play {
+        // Starting can fail, show what the viewfinder is actually doing.
+        if viewfinder.detect_head_pose() {
             self.imp()
                 .play_button
                 .set_icon_name("media-playback-stop-symbolic");

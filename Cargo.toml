@@ -47,7 +47,8 @@ gtk = { package = "gtk4", version = "0.11.3", features = ["v4_16"] }
 image = "0.25.10"
 keyvalues-serde = "0.2"
 log = "0.4"
-opencv = { version = "0.101", features = ["clang-runtime"] }
+# Only the modules in use, the bindings of some others don't compile with OpenCV 5.1.
+opencv = { version = "0.102", default-features = false, features = ["clang-runtime", "geometry"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tracing-subscriber = "0.3"

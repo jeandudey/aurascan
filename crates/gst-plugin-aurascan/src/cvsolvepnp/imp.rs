@@ -5,7 +5,7 @@ use gst::prelude::*;
 use gst::subclass::prelude::*;
 use gst_base::subclass::prelude::BaseTransformImpl;
 
-use opencv::core::{CV_64F, Point2f, Point3f, Vector};
+use opencv::core::{CV_64F, Point2f, Vector};
 use opencv::geometry;
 use opencv::prelude::*;
 
@@ -27,7 +27,7 @@ pub struct SolvePnp {
 impl SolvePnp {
     fn solve(
         &self,
-        object_points: &Vector<Point3f>,
+        object_points: &Mat,
         image_points: &Vector<Point2f>,
         flags: i32,
     ) -> eyre::Result<(Mat, Mat)> {
@@ -254,7 +254,8 @@ impl Intrinsics {
 #[derive(Debug)]
 pub struct PnpProblemMeta {
     pub id: u32,
-    pub object_points: Vector<Point3f>,
+    /// An Nx3 matrix, one 3D point per row.
+    pub object_points: Mat,
     pub image_points: Vector<Point2f>,
 }
 
@@ -274,7 +275,7 @@ impl TryFrom<gst::MetaRef<'_, gst::meta::CustomMeta>> for PnpProblemMeta {
 
         Ok(Self {
             id,
-            object_points: Vector::default(),
+            object_points: Mat::default(),
             image_points: Vector::default(),
         })
     }

@@ -3,7 +3,17 @@ HERE="$(dirname "$(readlink -f "$0")")"
 export PATH="$HERE/env/bin:$PATH"
 export CONDA_SHLVL=1
 export CONDA_PREFIX="$HERE/env"
-. "$CONDA_PREFIX/etc/conda/activate.d/libglib_activate.sh"
-. "$CONDA_PREFIX/etc/conda/activate.d/libxml2-split_activate.sh"
+for script in "$CONDA_PREFIX"/etc/conda/activate.d/*.sh; do
+    if [ -r "$script" ]; then
+        . "$script"
+    fi
+done
 export GSETTINGS_SCHEMA_DIR="$CONDA_PREFIX/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:$GSETTINGS_SCHEMA_DIR}"
+# Only load the bundled GStreamer plugins, and keep their registry apart from the host's. The _1_0
+# variables take precedence over the unversioned ones the host may have set.
+unset GST_PLUGIN_PATH GST_PLUGIN_PATH_1_0
+export GST_PLUGIN_SYSTEM_PATH_1_0="$CONDA_PREFIX/lib/gstreamer-1.0"
+export GST_PLUGIN_SCANNER_1_0="$CONDA_PREFIX/libexec/gstreamer-1.0/gst-plugin-scanner"
+export GST_REGISTRY_1_0="${XDG_CACHE_HOME:-$HOME/.cache}/tech.jeandudey.Aurascan/gstreamer-1.0/registry.bin"
+
 exec "$CONDA_PREFIX/bin/aurascan" "$@"

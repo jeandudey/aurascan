@@ -1,7 +1,7 @@
 use gst::glib;
 
 pub mod bytetracker;
-//pub mod cvsolvepnp;
+pub mod cvsolvepnp;
 pub mod faceselector;
 #[cfg(feature = "burn")]
 pub mod headposeinferencebin;
@@ -35,16 +35,16 @@ fn plugin_init(plugin: &gst::Plugin) -> Result<(), glib::BoolError> {
         gst::meta::CustomMeta::register("HeadPoseMeta", &[]);
     }
 
-    //if !gst::meta::CustomMeta::is_registered("PnpProblemMeta") {
-    //    gst::meta::CustomMeta::register("PnpProblemMeta", &[]);
-    //}
+    if !gst::meta::CustomMeta::is_registered("PnpProblemMeta") {
+        gst::meta::CustomMeta::register("PnpProblemMeta", &[]);
+    }
 
-    //if !gst::meta::CustomMeta::is_registered("PnpResultMeta") {
-    //    gst::meta::CustomMeta::register("PnpResultMeta", &[]);
-    //}
+    if !gst::meta::CustomMeta::is_registered("PnpResultMeta") {
+        gst::meta::CustomMeta::register("PnpResultMeta", &[]);
+    }
 
     bytetracker::register(plugin)?;
-    //cvsolvepnp::register(plugin)?;
+    cvsolvepnp::register(plugin)?;
     faceselector::register(plugin)?;
     scrfd::register(plugin)?;
     scrfdtensordec::register(plugin)?;

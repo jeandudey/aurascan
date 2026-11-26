@@ -28,6 +28,7 @@ enum StateChangeState {
 
 mod imp {
     use std::cell::{Cell, OnceCell, RefCell};
+    use std::marker::PhantomData;
     use std::sync::LazyLock;
 
     use glib::Properties;
@@ -40,7 +41,7 @@ mod imp {
         #[property(get, explicit_notify, default)]
         state: Cell<ViewfinderState>,
         #[property(get = Self::detect_head_pose, set = Self::set_detect_head_pose, explicit_notify)]
-        detect_head_pose: Cell<bool>,
+        detect_head_pose: PhantomData<bool>,
         #[property(get, set = Self::set_backend, explicit_notify, builder(gstaurascan::BackendType::default()))]
         backend: Cell<gstaurascan::BackendType>,
         #[property(get, set = Self::set_camera, nullable, explicit_notify)]
@@ -77,7 +78,7 @@ mod imp {
         }
 
         fn set_detect_head_pose(&self, detect: bool) {
-            if detect == self.detect_head_pose.replace(detect) {
+            if detect == self.detect_head_pose() {
                 return;
             }
 
@@ -88,7 +89,10 @@ mod imp {
                         tee.add_branch(&inference_branch);
                         self.inference_branch.replace(Some(inference_branch));
                     }
-                    Err(e) => log::error!("Failed to create inference branch: {}", e),
+                    Err(e) => {
+                        log::error!("Failed to create inference branch: {}", e);
+                        return;
+                    }
                 }
             } else if let Some(inference_branch) = self.inference_branch.take() {
                 tee.remove_branch(&inference_branch);

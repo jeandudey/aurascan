@@ -5,11 +5,22 @@ package:
   version: 0.1.0
 
 source:
-  path: .
+  - path: .
+  # Face detector (int8), pinned to a revision of https://huggingface.co/jeandudey/scrfd-500m-bn
+  - url: https://huggingface.co/jeandudey/scrfd-500m-bn/resolve/1bd90c42698478600241e0ca9fff64442082077c/scrfd_500m_bn-int8.onnx
+    sha256: d60ffa70b3240e56fda8832152fca5bcaa41bfed7fe478cdea8e192e91e7d38b
+    file_name: scrfd_500m.onnx
+    target_directory: downloaded-models
+  # TODO: Download it too once it is published. Until then it has to exist locally, it is
+  # gitignored.
+  - path: models/sixdrepnet360.onnx
+    use_gitignore: false
+    target_directory: downloaded-models
 
 build:
   number: 0
   script: |
+    cargo-bundle-licenses --format yaml --output THIRDPARTY.yml
     cargo install --locked --no-track --root $PREFIX --path .
     mkdir -p $PREFIX/share/tech.jeandudey.Aurascan
     mkdir -p $PREFIX/share/applications
@@ -22,12 +33,24 @@ build:
       --sourcedir=data/resources \
       --target=$PREFIX/share/tech.jeandudey.Aurascan/tech.jeandudey.Aurascan.gresource \
       data/resources/resources.gresource.xml
+    # The licenses of the about section only end up in the package metadata, ship them too.
+    install -Dm644 -t $PREFIX/share/tech.jeandudey.Aurascan/licenses \
+      THIRDPARTY.yml LICENSES/Apache-2.0.txt LICENSES/MIT.txt
+    # Where aurascan_gtk4::model_path looks, each model with its tensor description.
+    install -Dm644 -t $PREFIX/share/tech.jeandudey.Aurascan/models \
+      downloaded-models/scrfd_500m.onnx \
+      downloaded-models/sixdrepnet360.onnx \
+      models/scrfd_500m.onnx.modelinfo \
+      models/sixdrepnet360.onnx.modelinfo
 
 requirements:
   build:
     - ${{ compiler('c') }}
     - ${{ compiler('rust') }}
     - cargo-bundle-licenses
+    # The opencv crate generates its bindings with clang.
+    - clangxx
+    - libclang
     - glib
     - pkgconf
   host:
@@ -39,9 +62,21 @@ requirements:
     - gstreamer
     - gtk4
     - libadwaita
+    - libopencv * headless*
     - zlib
   run:
     - gst-plugin-pipewire
     - gst-plugins-good
     - gst-plugins-rs
+    # Its run export doesn't keep the variant, the Qt one would be installed.
+    - libopencv * headless*
     - pipewire
+
+about:
+  license: Apache-2.0 OR MIT
+  license_file:
+    - LICENSES/Apache-2.0.txt
+    - LICENSES/MIT.txt
+    - THIRDPARTY.yml
+  summary: Head pose tracking with a webcam
+  repository: https://github.com/jeandudey/aurascan

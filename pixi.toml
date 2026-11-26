@@ -25,23 +25,56 @@ aurascan = { path = "." }
 appimage = { features = ["appimage"], no-default-feature = true }
 
 [tasks.build-conda]
-cmd = "pixi publish --clean --path ."
-inputs = ["recipe.yaml"]
+# --force replaces the package of a previous build, it has the same file name.
+cmd = "pixi publish --clean --force --path ."
+# Everything recipe.yaml packages.
+inputs = [
+    "recipe.yaml",
+    "pixi.toml",
+    "Cargo.toml",
+    "Cargo.lock",
+    "build.rs",
+    "src/**",
+    "crates/**",
+    "data/**",
+    "LICENSES/**",
+    "models/*.modelinfo",
+    "models/sixdrepnet360.onnx",
+]
 outputs = ["aurascan-*.conda"]
 
 [tasks.build-environment]
 cmd = "pixi exec pixi-pack --environment appimage --platform linux-64 --inject aurascan-*.conda pixi.toml"
-inputs = ["aurascan-*.conda"]
+inputs = ["aurascan-*.conda", "pixi.toml", "pixi.lock"]
 outputs = ["environment.tar"]
 depends-on = ["build-conda"]
 
 [tasks.build-appdir]
-cmd = "rm -rf Aurascan.AppDir && mkdir -p Aurascan.AppDir && cd Aurascan.AppDir && pixi exec pixi-unpack ../environment.tar && cp ../packaging/AppRun AppRun && env/bin/glib-compile-schemas --strict env/share/glib-2.0/schemas"
+# appimagetool wants the desktop file and the icon at the root of the AppDir.
+cmd = """\
+    rm -rf Aurascan.AppDir && mkdir -p Aurascan.AppDir && cd Aurascan.AppDir && \
+    pixi exec pixi-unpack ../environment.tar && \
+    cp ../packaging/AppRun AppRun && \
+    env/bin/glib-compile-schemas --strict env/share/glib-2.0/schemas && \
+    cp env/share/applications/tech.jeandudey.Aurascan.desktop . && \
+    cp env/share/icons/hicolor/scalable/apps/tech.jeandudey.Aurascan.svg . && \
+    ln -s tech.jeandudey.Aurascan.svg .DirIcon\
+"""
 inputs = ["packaging/AppRun", "environment.tar"]
-outputs = ["Aurascan.AppDir"]
+# Files, a directory on its own doesn't match and the task would never be skipped.
+outputs = ["Aurascan.AppDir/AppRun", "Aurascan.AppDir/env/share/glib-2.0/schemas/gschemas.compiled"]
 depends-on = ["build-environment"]
 
 [tasks.download-appimagetool]
 description = "Download appimagetool into dist/"
 cmd = "mkdir -p dist && curl --fail --location --output dist/appimagetool-x86_64.AppImage https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage && echo 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  dist/appimagetool-x86_64.AppImage' | sha256sum --check && chmod +x dist/appimagetool-x86_64.AppImage"
 outputs = ["dist/appimagetool-x86_64.AppImage"]
+
+[tasks.build-appimage]
+description = "Build Aurascan-x86_64.AppImage"
+# --appimage-extract-and-run runs appimagetool, itself an AppImage, without FUSE.
+cmd = "ARCH=x86_64 dist/appimagetool-x86_64.AppImage --appimage-extract-and-run Aurascan.AppDir Aurascan-x86_64.AppImage"
+# The AppDir is made from these, hashing its files again isn't needed.
+inputs = ["environment.tar", "packaging/AppRun", "pixi.toml", "dist/appimagetool-x86_64.AppImage"]
+outputs = ["Aurascan-x86_64.AppImage"]
+depends-on = ["build-appdir", "download-appimagetool"]
